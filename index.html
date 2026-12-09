@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>[데일리 케쥬얼] 쏙 SLIDE (2026-12-09)</title>
+<meta name="claude:search" content="화살표 블록 퍼즐 아케이드 게임. 위에서 내려오는 격자에서 바깥까지 길이 열린 화살표 블록을 탭해 빼내고, 빨간 바닥선에 닿기 전에 판을 비운다. 블록은 1칸, 가로 2칸, 세로 2칸, 2×2 크기가 섞여 나온다. 방금 길이 열린 블록을 이어 빼는 연쇄와 피버 타임, 폭탄·얼음·황금 특수 블록, 단계마다 고르는 강화 카드, 망치·정지·청소 위기 아이템이 있다. 어두운 보라 바탕에 색과 모양이 다른 화살표 블록, 콤보와 하이스코어. 테트리스처럼 쌓이는 압박과 화살표 탈출 퍼즐을 섞은 캐주얼 게임.">
+<style>
+html,body{margin:0;height:100%;background:#15131f;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+canvas{display:block;position:absolute;left:0;top:0;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+/* 쏙 SLIDE — 데일리 케쥬얼 2026-12-09 — v0.4.1
+ * v0.1 — 첫 프로토타입: 막히지 않은 화살표 타일을 탭해 빼내기, 위에서 내려오는 줄, 콤보 배율, 바닥선 근처 '아슬' ×2, 빈 판 가속, 디버그 패널·자동 봇
+ * v0.2 — 크기가 다른 블록(1×1, 가로 2×1, 세로 1×2, 2×2). 줄은 2줄 묶음으로 생성, 점수는 칸 수 × 10, 큰 블록은 흔들림·소리 강화
+ * v0.2.1 — ChatGPT QA 반영: 막힘 하강 직후 바닥선 판정(히트스톱 중 살아나기 차단), 바닥선에 닿으면(=0) 끝, 흔들림만큼 탭 좌표 보정,
+ *          배속·디버그 히트박스 사용 판 기록 제외, 재시작 시 일시정지 해제, N은 일시정지 중에만, 마우스 왼쪽 버튼만, 위험 구역에선 빈 판 가속 끔,
+ *          판이 비어 있는 동안 콤보 타이머 정지, __check 점유 범위 검사
+ * v0.3 — ChatGPT 아이디어를 이 게임식으로 3가지만: ① 열림 연쇄(방금 뺀 블록 때문에 길이 열린 블록이 노랗게 빛나고, 빛나는 동안 빼면 연쇄 배율)
+ *        ② 폭탄 블록(2단계부터, 빠져나가면 제자리 주변 3×3 블록도 함께 제거, 폭탄끼리 연쇄) ③ 올 클리어(판을 다 비우면 보너스 + 다음 묶음 바로 등장)
+ * v0.4 — 피버(게이지가 차면 6초 동안 판 멈춤·점수 ×2·모든 블록 연쇄·막힘 벌칙 없음, 쓸 때마다 다음 필요량 +50%), 강화 카드(3·5·7…단계 시작 때 3장 중 1장, 고르는 동안 정지),
+ *        얼음 블록(3단계부터, 빠지면 2.5초 멈춤)·황금 블록(2단계부터, 점수 ×5), 위기 아이템(블록 80개마다 하나: 망치·정지·청소, 각각 최대 2개), 최대 속도 0.62→0.95.
+ *        점수 체계가 바뀌어 최고 기록 저장 키를 새로 씀
+ * v0.4.1 — ChatGPT 2차 QA 반영: 피버 중 막힘 연타로 시간이 멈추던 문제, 다시 막힌 블록의 연쇄 빛, 폭발 도중 피버 발동(행동이 끝난 뒤 발동),
+ *          청소·방패로 열린 블록도 빛남, 정지·얼음은 피버가 끝난 뒤부터 줄어듦, 연쇄 HUD 잔류, 카드·아이템 키 반복·일시정지 중 입력, 버튼 영역,
+ *          가득 찬 아이템의 보급 카드 제외·반복 보상 카드 추가, 피버 게이지 비율, 히트박스 기록 제외 우회, 18단계 뒤 연장전(속도 계속 상승),
+ *          올 클리어 보너스 12단계 상한, 망치 안내 위치, 게임오버 카드 목록 줄바꿈, 디버그 특수 블록도 시드 난수
+ */
+'use strict';
+
+// ===================== 튜닝 값 =====================
+const CONFIG = {
+  W: 360, H: 640,                 // 논리 해상도
+  COLS: 6, ROWS: 9,               // 판 크기(열 / 바닥선까지 보이는 줄 수)
+  CELL: 54, BOARD_X: 18, BOARD_Y: 104,
+  START_CHUNKS: 2,                // 시작할 때 깔린 2줄 묶음 수(=4줄)
+  CHUNK_ROWS: 2,                  // 한 번에 생성되는 줄 수(세로 2칸 블록 때문에 2줄 묶음)
+  STAGE_SEC: 25,                  // 난이도 단계 길이(초)
+  SPEED_BASE: 0.16, SPEED_STEP: 0.045, SPEED_MAX: 0.95, OVERTIME_STEP: 0.06,  // 18단계부터 연장전: 한 단계마다 속도 ×(1+0.06) 계속 상승(상한 없음)   // 내려오는 속도(줄/초). v0.4: 최대 0.62→0.95(18단계에서 도달) — 피버·카드로 버티는 고수도 끝이 나게
+  FILL_BASE: 3, FILL_MAX: 5, FILL_EVERY: 2,               // 줄당 평균 채움 칸 수(6칸 중), FILL_EVERY 단계마다 +1
+  VERT_BASE: 0.25, VERT_STEP: 0.06, VERT_MAX: 0.55,       // 위·아래 화살표 비율(높을수록 꼬임)
+  // 블록 크기 [가로, 세로, 시작 가중치, 최고 가중치] — 단계가 오를수록 큰 블록 비율이 BIG_RAMP_STAGES에 걸쳐 늘어남
+  SIZES: [[1, 1, 60, 40], [2, 1, 16, 20], [1, 2, 16, 20], [2, 2, 8, 20]],
+  BIG_RAMP_STAGES: 6,
+  GEN_TRIES: 40,                  // 풀 수 있는 묶음을 찾는 시도 횟수
+  PLACE_TRIES: 30,                // 묶음 안에 블록 하나를 놓아 보는 시도 횟수
+  EMPTY_BOOST_CELLS: 6, EMPTY_BOOST: 3,  // 판에 찬 칸이 6개 미만이면 내려오는 속도 ×3(빈 판 기다림 방지)
+  BUMP_STUN: 0.4,                 // 막힌 블록을 눌렀을 때 입력 정지(초)
+  BUMP_SINK: 0.2,                 // 막힌 블록을 눌렀을 때 판이 추가로 내려오는 양(줄)
+  FLY_SPEED: 1300,                // 빠져나가는 블록 속도(px/초)
+  SCORE_PER_CELL: 10,             // 블록 점수 = 칸 수 × 10
+  COMBO_WINDOW: 1.6,              // 이 시간 안에 다음 블록을 빼야 콤보 유지(초)
+  COMBO_STEP: 5, MULT_STEP: 0.5, MULT_MAX: 4,             // 콤보 5마다 배율 +0.5, 최대 ×4
+  DANGER_ROWS: 2, DANGER_MULT: 2, // 블록 바닥이 바닥선 2줄 안이면 점수 ×2
+  HINT_FADE_SEC: 20,              // 빠질 수 있는 블록 테두리 힌트가 사라지는 시간
+  SHAKE_BUMP: 5, SHAKE_BIG_POP: 4, SHAKE_DIE: 14, SHAKE_DECAY: 40,
+  HITSTOP_BUMP: 0.06, HITSTOP_BIG_POP: 0.04, HITSTOP_DIE: 0.25,
+  RESTART_DELAY: 0.6,             // 게임오버 후 재시작 입력을 받기까지(초)
+  MAX_PARTICLES: 400,
+  BOT_INTERVAL: 0.3, BOT_MISS: 0.08,
+  CHAIN_WINDOW: 1.5,              // 새로 열린 블록이 빛나는 시간 = 연쇄로 인정되는 시간(초)
+  CHAIN_STEP: 0.5, CHAIN_MAX: 4,  // 연쇄 1당 점수 +50%, 최대 4연쇄(×3)
+  BOMB_FROM_STAGE: 1,             // 폭탄이 나오기 시작하는 단계(0부터 → 2단계)
+  BOMB_CHANCE: 0.14,              // 2줄 묶음 하나에 폭탄(1×1)이 들어갈 확률
+  BOMB_RADIUS: 1,                 // 폭발 범위: 폭탄 칸 기준 상하좌우 1칸(3×3)
+  SHAKE_BOMB: 9, HITSTOP_BOMB: 0.07,
+  ALLCLEAR_BASE: 150, ALLCLEAR_STEP: 50, ALLCLEAR_STAGE_CAP: 11,  // 올 클리어 보너스 = 150 + 50 × 단계 번호(0부터). 초반엔 자주 나와서(느린 봇 판당 약 20회) 작게 둠
+  // 피버: 게이지 100이 차면 발동
+  FEVER_PER_POP: 0.8, FEVER_PER_CHAIN: 0.6, FEVER_BOMB: 4, FEVER_CLEAR: 5, FEVER_GOLD: 10,
+  FEVER_SEC: 6, FEVER_MULT: 2,
+  FEVER_NEED_STEP: 0.5,           // 피버를 한 번 쓸 때마다 다음 피버에 필요한 게이지 +50%(100 → 150 → 200 …)
+  // 얼음·황금 블록(1×1, 묶음마다 확률)
+  ICE_FROM_STAGE: 2, ICE_CHANCE: 0.08, ICE_SEC: 2.5,
+  GOLD_FROM_STAGE: 1, GOLD_CHANCE: 0.10, GOLD_MULT: 5,
+  // 강화 카드: CARD_EVERY 단계마다(단계 번호 0부터 2, 4, 6… = 화면 표시 3, 5, 7단계) 3장 중 1장
+  CARD_EVERY: 2, CARD_LOCK: 0.45,
+  // 위기 아이템
+  ITEM_EVERY_POPS: 80, ITEM_MAX: 2, STOP_SEC: 4, SWEEP_ROWS: 2, SHIELD_ROWS: 3,
+  HISCORE_KEY: 'sslide_hi_v4'
+};
+
+const DIRS = {
+  U: { dx: 0, dy: -1, col: '#38c9b4', rot: -Math.PI / 2, name: '위' },
+  D: { dx: 0, dy: 1, col: '#ff9a3c', rot: Math.PI / 2, name: '아래' },
+  L: { dx: -1, dy: 0, col: '#a47cff', rot: Math.PI, name: '왼쪽' },
+  R: { dx: 1, dy: 0, col: '#ff5c8a', rot: 0, name: '오른쪽' }
+};
+
+// ===================== 유틸 =====================
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const params = new URLSearchParams(location.search);
+const fixedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) : null;
+
+function loadHi() { try { const v = parseInt(localStorage.getItem(CONFIG.HISCORE_KEY) || '0', 10); return isFinite(v) ? v : 0; } catch (e) { return 0; } }
+function saveHi(v) { try { localStorage.setItem(CONFIG.HISCORE_KEY, String(v)); } catch (e) { } }
+
+// ===================== 오디오 =====================
+let AC = null;
+function audioInit() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
+  if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) { } }
+}
+function tone(f, dur, type, vol, f2) {
+  if (!AC) return;
+  try {
+    const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || 'square'; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(vol || 0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) { }
+}
+const SFX = {
+  pop(combo, danger, cells) {
+    const f = 420 * Math.pow(2, Math.min(combo, 24) / 12);
+    tone(f, 0.09, 'triangle', 0.07, f * 1.8);
+    if (cells >= 2) tone(f / 2, 0.12 + cells * 0.03, 'sine', 0.05 + cells * 0.015, f / 4); // 큰 블록: 낮은 울림
+    if (danger) tone(f * 2, 0.07, 'square', 0.03);
+  },
+  bump() { tone(130, 0.16, 'sawtooth', 0.08, 60); },
+  beat() { tone(70, 0.12, 'sine', 0.12, 45); },
+  stage() { tone(660, 0.08, 'square', 0.04); setTimeout(() => tone(880, 0.1, 'square', 0.04), 90); },
+  over() { tone(300, 0.5, 'sawtooth', 0.08, 50); },
+  start() { tone(520, 0.08, 'triangle', 0.06, 780); },
+  chain(n) { const f = 660 * Math.pow(2, Math.min(n, 8) * 2 / 12); tone(f, 0.08, 'square', 0.04, f * 1.5); setTimeout(() => tone(f * 1.5, 0.08, 'triangle', 0.05), 60); },
+  bomb() { tone(90, 0.35, 'sawtooth', 0.12, 30); tone(180, 0.2, 'square', 0.05, 40); },
+  clear() { [523, 659, 784, 1047].forEach((f, k) => setTimeout(() => tone(f, 0.12, 'triangle', 0.06), k * 70)); },
+  fever() { [523, 659, 784, 1047, 1319].forEach((f, k) => setTimeout(() => tone(f, 0.14, 'square', 0.05), k * 55)); },
+  gold() { tone(1568, 0.1, 'triangle', 0.06); setTimeout(() => tone(2093, 0.14, 'triangle', 0.06), 70); },
+  freeze() { tone(1800, 0.25, 'sine', 0.05, 900); },
+  hammer() { tone(220, 0.12, 'square', 0.08, 110); },
+  sweep() { tone(400, 0.3, 'sawtooth', 0.06, 1200); },
+  item() { tone(880, 0.06, 'triangle', 0.05); setTimeout(() => tone(1175, 0.08, 'triangle', 0.05), 60); }
+};
+
+// ===================== 캔버스 =====================
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let VIEW = { scale: 1, ox: 0, oy: 0, dpr: 1 };
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const w = window.innerWidth, h = window.innerHeight;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  const s = Math.min(w / CONFIG.W, h / CONFIG.H);
+  VIEW = { scale: s, ox: (w - CONFIG.W * s) / 2, oy: (h - CONFIG.H * s) / 2, dpr };
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ===================== 게임 상태 =====================
+// 판: G.rows[i][c] = 그 칸을 차지한 블록(같은 블록이 여러 칸에 들어감) 또는 null. i=0이 맨 위.
+// 블록: { id, d, r, c, w, h, ... } — r,c는 왼쪽 위 칸. 새 묶음이 위에 생기면 모든 블록의 r이 늘어난다.
+const DBG = { on: params.get('debug') === '1', invincible: false, timeScale: 1, paused: false, step: false, hitbox: true, bot: false, fps: 60 };
+let G = null;
+let rng = Math.random;
+let botRng = Math.random;
+let blockId = 0;
+let hiScore = loadHi();
+const lastShake = { x: 0, y: 0 }; // 마지막으로 그린 화면 흔들림(탭 좌표 보정용)
+
+function freshState(state) {
+  return {
+    state, rows: [], blocks: [], scroll: 0, time: 0, stage: 0, score: 0, combo: 0, comboTimer: 0, maxCombo: 0,
+    stun: 0, bumps: 0, pops: 0, cellsPopped: 0, bigPops: 0, flying: [], parts: [], texts: [], shake: 0, hitstop: 0,
+    overTimer: 0, cause: '', seed: 0, debugRun: false, cursor: { c: 2, i: 0 }, kbUsed: false,
+    botTimer: 0, newBest: false, beatTimer: 0, danger: false, timeOffset: 0, boost: false,
+    chain: 0, maxChain: 0, chainPops: 0, bombs: 0, blasted: 0, allClears: 0,
+    feverG: 0, fever: 0, feverMax: 0, fevers: 0, freeze: 0, golds: 0, ices: 0,
+    up: { combo: 0, chain: 0, slow: 0, bomb: 0, gold: 0, fever: 0, calm: 0, shield: 0, clear: 0 }, cards: [], cardPick: null,
+    items: { hammer: 0, stop: 0, sweep: 0 }, itemPops: 0, itemsUsed: 0, hammer: false, shieldsUsed: 0
+  };
+}
+
+function stageParams(stage) {
+  const k = clamp(stage / CONFIG.BIG_RAMP_STAGES, 0, 1);
+  const capStage = Math.ceil((CONFIG.SPEED_MAX - CONFIG.SPEED_BASE) / CONFIG.SPEED_STEP); // 최대 속도에 닿는 단계(0부터 18)
+  const over = Math.max(0, stage - capStage);
+  return {
+    speed: Math.min(CONFIG.SPEED_MAX, CONFIG.SPEED_BASE + CONFIG.SPEED_STEP * stage) * Math.pow(1 + CONFIG.OVERTIME_STEP, over),
+    fill: Math.min(CONFIG.FILL_MAX, CONFIG.FILL_BASE + Math.floor(stage / CONFIG.FILL_EVERY)),
+    vert: Math.min(CONFIG.VERT_MAX, CONFIG.VERT_BASE + CONFIG.VERT_STEP * stage),
+    sizeW: CONFIG.SIZES.map(s => s[2] + (s[3] - s[2]) * k)
+  };
+}
+
+// 블록이 빠져나가는 길에 다른 블록이 있으면 그 블록을, 없으면 null
+function blockerOf(rows, b) {
+  const d = DIRS[b.d];
+  if (d.dy === 0) {
+    for (let y = b.r; y < b.r + b.h; y++) {
+      if (d.dx > 0) { for (let x = b.c + b.w; x < CONFIG.COLS; x++) { const o = rows[y][x]; if (o && o !== b) return o; } }
+      else { for (let x = b.c - 1; x >= 0; x--) { const o = rows[y][x]; if (o && o !== b) return o; } }
+    }
+  } else {
+    for (let x = b.c; x < b.c + b.w; x++) {
+      if (d.dy < 0) { for (let y = b.r - 1; y >= 0; y--) { const o = rows[y][x]; if (o && o !== b) return o; } }
+      else { for (let y = b.r + b.h; y < rows.length; y++) { const o = rows[y][x]; if (o && o !== b) return o; } }
+    }
+  }
+  return null;
+}
+
+// 판 전체를 끝까지 비울 수 있는지. 빼면 길만 늘어나므로 '빠지는 걸 계속 빼 보기'가 정확한 판정이다.
+function solvable(rows, blocks) {
+  const r = rows.map(row => row.slice());
+  let left = blocks.slice(), changed = true;
+  while (left.length && changed) {
+    changed = false;
+    for (let k = left.length - 1; k >= 0; k--) {
+      const b = left[k];
+      if (!blockerOf(r, b)) { clearCells(r, b); left.splice(k, 1); changed = true; }
+    }
+  }
+  return left.length === 0;
+}
+function clearCells(rows, b) { for (let y = b.r; y < b.r + b.h; y++) for (let x = b.c; x < b.c + b.w; x++) if (rows[y] && rows[y][x] === b) rows[y][x] = null; }
+function fillCells(rows, b) { for (let y = b.r; y < b.r + b.h; y++) for (let x = b.c; x < b.c + b.w; x++) rows[y][x] = b; }
+
+function newBlock(d, r, c, w, h) { return { d, r, c, w, h, id: ++blockId, bump: 0, bx: 0, by: 0, flash: 0, born: 0.18, bomb: false, ice: false, gold: false, opened: 0 }; }
+
+function pickSize(weights) {
+  let sum = 0; for (const w of weights) sum += w;
+  let x = rng() * sum;
+  for (let k = 0; k < weights.length; k++) { x -= weights[k]; if (x < 0) return CONFIG.SIZES[k]; }
+  return CONFIG.SIZES[0];
+}
+
+// 2줄 묶음을 만든다. 반환: { rows: [윗줄, 아랫줄], blocks: [...] } (r은 묶음 기준 0~1)
+function makeChunk(stage) {
+  const p = stageParams(stage);
+  const H = CONFIG.CHUNK_ROWS, target = p.fill * H;
+  const shiftedRows = () => G.rows.map(row => row.slice());
+  for (let tries = 0; tries < CONFIG.GEN_TRIES; tries++) {
+    const cr = []; for (let y = 0; y < H; y++) cr.push(new Array(CONFIG.COLS).fill(null));
+    const cb = []; let cells = 0, fails = 0;
+    while (cells < target && fails < CONFIG.PLACE_TRIES) {
+      let [w, h] = pickSize(p.sizeW);
+      if (cells + w * h > target + 1) { [w, h] = [1, 1]; }
+      const c = Math.floor(rng() * (CONFIG.COLS - w + 1)), r = Math.floor(rng() * (H - h + 1));
+      let ok = true;
+      for (let y = r; y < r + h && ok; y++) for (let x = c; x < c + w; x++) if (cr[y][x]) { ok = false; break; }
+      if (!ok) { fails++; continue; }
+      const d = rng() < p.vert ? (rng() < 0.5 ? 'U' : 'D') : (rng() < 0.5 ? 'L' : 'R');
+      const b = newBlock(d, r, c, w, h); fillCells(cr, b); cb.push(b); cells += w * h;
+    }
+    // 기존 판 위에 얹어서 검사(기존 블록 r은 묶음 높이만큼 내려간 것으로 계산)
+    const testRows = cr.concat(shiftedRows());
+    const testBlocks = cb.concat(G.blocks.map(b => ({ d: b.d, r: b.r + H, c: b.c, w: b.w, h: b.h })));
+    // shiftedRows의 칸은 원래 블록 객체를 가리키므로 검사용 복사 블록으로 바꿔 넣는다
+    const map = new Map(); G.blocks.forEach((b, k) => map.set(b, testBlocks[cb.length + k]));
+    for (let y = H; y < testRows.length; y++) for (let x = 0; x < CONFIG.COLS; x++) { const o = testRows[y][x]; if (o) testRows[y][x] = map.get(o) || null; }
+    if (solvable(testRows, testBlocks)) {
+      // 특수 블록(1×1에만, 한 블록에 하나): 폭탄·얼음·황금. 효과는 블록을 '빼는' 것뿐이라 풀 수 있는지에 영향 없음
+      const ones = cb.filter(b => b.w === 1 && b.h === 1);
+      const give = (key, from, chance) => {
+        if (stage < from || rng() >= chance) return;
+        const cand = ones.filter(b => !b.bomb && !b.ice && !b.gold);
+        if (cand.length) cand[Math.floor(rng() * cand.length)][key] = true;
+      };
+      give('bomb', CONFIG.BOMB_FROM_STAGE, CONFIG.BOMB_CHANCE * (1 + up('bomb')));
+      give('ice', CONFIG.ICE_FROM_STAGE, CONFIG.ICE_CHANCE);
+      give('gold', CONFIG.GOLD_FROM_STAGE, CONFIG.GOLD_CHANCE * (1 + 0.5 * up('gold')));
+      return { rows: cr, blocks: cb };
+    }
+  }
+  // 대체: 맨 윗줄의 1칸 위 화살표는 항상 빠지고, 아래 블록의 길을 새로 막지 않으므로 풀 수 있는 상태가 유지된다
+  const cr = []; for (let y = 0; y < H; y++) cr.push(new Array(CONFIG.COLS).fill(null));
+  const cb = [];
+  for (let k = 0; k < p.fill; k++) { const c = Math.floor(rng() * CONFIG.COLS); if (cr[0][c]) continue; const b = newBlock('U', 0, c, 1, 1); fillCells(cr, b); cb.push(b); }
+  return { rows: cr, blocks: cb };
+}
+
+function spawnChunk() {
+  const ch = makeChunk(G.stage);
+  const H = CONFIG.CHUNK_ROWS;
+  for (const b of G.blocks) b.r += H;
+  G.rows.unshift(...ch.rows);
+  G.blocks.push(...ch.blocks);
+  G.cursor.i += H;
+}
+
+function advanceScroll(amount) {
+  G.scroll += amount;
+  while (G.scroll >= CONFIG.CHUNK_ROWS) { G.scroll -= CONFIG.CHUNK_ROWS; spawnChunk(); }
+}
+
+function trimRows() {
+  while (G.rows.length && G.rows[G.rows.length - 1].every(t => !t)) G.rows.pop();
+  G.cursor.i = clamp(G.cursor.i, 0, Math.max(0, G.rows.length - 1));
+}
+
+function rowY(i) { return CONFIG.BOARD_Y + (i + G.scroll) * CONFIG.CELL; }
+function lineY() { return CONFIG.BOARD_Y + CONFIG.ROWS * CONFIG.CELL; }
+function rowsToLine(i) { return CONFIG.ROWS - (i + G.scroll + 1); } // i번째 줄의 바닥과 바닥선 사이 거리(줄)
+function blockRect(b) { return { x: CONFIG.BOARD_X + b.c * CONFIG.CELL, y: rowY(b.r), w: b.w * CONFIG.CELL, h: b.h * CONFIG.CELL }; }
+
+function removeBlock(b) {
+  clearCells(G.rows, b);
+  const k = G.blocks.indexOf(b); if (k >= 0) G.blocks.splice(k, 1);
+}
+
+function markDebugRun() { if (G && G.state === 'play') G.debugRun = true; }
+function debugAssistOn() { return DBG.invincible || DBG.bot || DBG.timeScale !== 1 || (DBG.on && DBG.hitbox); }
+
+function startGame() {
+  const seed = fixedSeed !== null ? fixedSeed : (Math.floor(Math.random() * 1e9) >>> 0);
+  rng = mulberry32(seed);
+  botRng = mulberry32(seed ^ 0x9e3779b9);
+  G = freshState('play');
+  G.seed = seed;
+  G.debugRun = debugAssistOn();
+  DBG.paused = false; DBG.step = false; acc = 0;
+  lastShake.x = 0; lastShake.y = 0;
+  for (let k = 0; k < CONFIG.START_CHUNKS; k++) spawnChunk();
+  G.cursor = { c: 2, i: G.rows.length - 1 };
+  SFX.start();
+}
+
+function gameOver(cause) {
+  if (G.state !== 'play') return;
+  G.state = 'over'; G.cause = cause; G.overTimer = 0;
+  G.shake = CONFIG.SHAKE_DIE; G.hitstop = CONFIG.HITSTOP_DIE;
+  G.newBest = false;
+  if (!G.debugRun && G.score > hiScore) { hiScore = G.score; saveHi(hiScore); G.newBest = true; }
+  SFX.over();
+  for (const b of G.blocks) { const R = blockRect(b); burst(R.x + R.w / 2, R.y + R.h / 2, DIRS[b.d].col, 3 + b.w * b.h, 220); }
+  const log = { game: '쏙 SLIDE v0.4.1', survival: +G.time.toFixed(2), score: G.score, cause, seed: G.seed, stage: G.stage, pops: G.pops, bigPops: G.bigPops, cells: G.cellsPopped, bumps: G.bumps, maxCombo: G.maxCombo, chainPops: G.chainPops, maxChain: G.maxChain, bombs: G.bombs, blasted: G.blasted, allClears: G.allClears, fevers: G.fevers, golds: G.golds, ices: G.ices, itemsUsed: G.itemsUsed, shieldsUsed: G.shieldsUsed, cards: G.cards.slice(), debugRun: G.debugRun };
+  console.log('[SLIDE] 판 종료', JSON.stringify(log));
+  window.__lastRun = log;
+}
+
+// ===================== 연출 =====================
+function burst(x, y, col, n, spd) {
+  for (let k = 0; k < n; k++) {
+    if (G.parts.length >= CONFIG.MAX_PARTICLES) G.parts.shift();
+    const a = Math.random() * Math.PI * 2, s = spd * (0.3 + Math.random() * 0.7);
+    G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + Math.random() * 0.3, max: 0.8, col, r: 2 + Math.random() * 3 });
+  }
+}
+function popText(x, y, txt, col, size) { G.texts.push({ x, y, txt, col, size: size || 16, life: 0.8 }); }
+
+// ===================== 강화 카드·아이템 정의 =====================
+const CARDS = [
+  { id: 'combo', name: '콤보 달인', desc: '콤보 유지 시간 +0.5초', max: 3 },
+  { id: 'chain', name: '연쇄 달인', desc: '빛나는 시간 +0.5초, 최대 연쇄 +1', max: 3 },
+  { id: 'slow', name: '느긋함', desc: '내려오는 속도 -10%', max: 2 },
+  { id: 'bomb', name: '폭발 전문가', desc: '폭탄 등장 확률 2배', max: 2 },
+  { id: 'gold', name: '황금 손', desc: '황금 점수 2배, 등장 확률 +50%', max: 2 },
+  { id: 'fever', name: '피버 마스터', desc: '피버 시간 +3초', max: 2 },
+  { id: 'calm', name: '차분한 손', desc: '막힘 벌칙(멈칫·하강) 절반', max: 2 },
+  { id: 'shield', name: '방패', desc: '바닥선에 닿으면 1번 막고 아래 3줄 제거', max: 2 },
+  { id: 'clear', name: '완벽주의자', desc: '올 클리어 보너스 2배', max: 2 },
+  { id: 'item', name: '보급', desc: '위기 아이템 하나 바로 받기', max: 99 },
+  { id: 'cash', name: '보너스', desc: '즉시 300 × 단계 번호 점수', max: 99 },
+  { id: 'charge', name: '충전', desc: '피버 게이지 +30%', max: 99 }
+];
+const ITEMS = [
+  { k: 'hammer', name: '망치', key: 'Q', desc: '아무 블록이나 하나 제거' },
+  { k: 'stop', name: '정지', key: 'W', desc: CONFIG.STOP_SEC + '초 동안 멈춤' },
+  { k: 'sweep', name: '청소', key: 'E', desc: '맨 아래 2줄 제거' }
+];
+const ITEM_BTN = { y: 598, w: 104, h: 36, x0: 18, gap: 12 };
+function itemBtnX(k) { return ITEM_BTN.x0 + k * (ITEM_BTN.w + ITEM_BTN.gap); }
+
+// 강화 수치(카드 단계에 따라)
+const up = id => (G.up && G.up[id]) || 0;
+function comboWindow() { return CONFIG.COMBO_WINDOW + 0.5 * up('combo'); }
+function chainWindow() { return CONFIG.CHAIN_WINDOW + 0.5 * up('chain'); }
+function chainMax() { return CONFIG.CHAIN_MAX + up('chain'); }
+function slowMult() { return 1 - 0.1 * up('slow'); }
+function calmMult() { return Math.pow(0.5, up('calm')); }
+function goldMult() { return CONFIG.GOLD_MULT * (1 + up('gold')); }
+function feverNeed() { return 1 + CONFIG.FEVER_NEED_STEP * G.fevers; }
+function feverDur() { return CONFIG.FEVER_SEC + 3 * up('fever'); }
+function chainMult() { return 1 + CONFIG.CHAIN_STEP * Math.min(G.chain, chainMax()); }
+function comboMult() { return Math.min(CONFIG.MULT_MAX, 1 + Math.floor(Math.max(0, G.combo - 1) / CONFIG.COMBO_STEP) * CONFIG.MULT_STEP); }
+function halted() { return G.fever > 0 || G.freeze > 0; } // 판 하강이 멈춘 상태
+
+// ===================== 입력 처리 =====================
+function tapCell(i, c) {
+  if (G.state !== 'play' || DBG.paused || G.cardPick) return;
+  if (i < 0 || i >= G.rows.length || c < 0 || c >= CONFIG.COLS) return;
+  const b = G.rows[i][c];
+  if (G.hammer) { // 망치: 막혀 있어도 그 블록을 없앤다(멈칫 중에도 사용 가능)
+    if (!b) return;
+    G.hammer = false; G.items.hammer--; G.itemsUsed++;
+    SFX.hammer(); G.shake = Math.max(G.shake, 6);
+    popBlock(b, 'hammer');
+    return;
+  }
+  if (G.stun > 0 || !b) return;
+  tapBlock(b);
+}
+
+function tapBlock(b) {
+  const blk = blockerOf(G.rows, b);
+  if (!blk) { popBlock(b, 'tap'); return; }
+  const d = DIRS[b.d], R = blockRect(b);
+  b.bump = 0.25; b.bx = d.dx; b.by = d.dy;
+  blk.flash = 0.3; G.bumps++;
+  SFX.bump();
+  // 피버 중에는 벌칙도 히트스톱도 없음(히트스톱은 게임 시간 자체를 멈추므로 연타하면 피버가 끝나지 않았음, SL-016)
+  if (G.fever > 0) { G.shake = Math.max(G.shake, 2); popText(R.x + R.w / 2, R.y, '막힘(피버: 벌칙 없음)', '#ffb3b3', 13); return; }
+  G.shake = Math.max(G.shake, CONFIG.SHAKE_BUMP); G.hitstop = CONFIG.HITSTOP_BUMP;
+  G.combo = 0; G.comboTimer = 0; G.chain = 0;
+  G.stun = CONFIG.BUMP_STUN * calmMult();
+  popText(R.x + R.w / 2, R.y, '막힘!', '#ff6b6b', 15);
+  if (!halted()) advanceScroll(CONFIG.BUMP_SINK * calmMult());
+  checkBottom(); // 하강으로 선을 넘었으면 히트스톱을 기다리지 않고 바로 판정
+}
+
+// 블록 하나를 빼낸다. how: 'tap'(길이 열려서 빠짐) | 'hammer'(망치로 부숨)
+function popBlock(b, how) {
+  const d = DIRS[b.d], R = blockRect(b);
+  // 지금 빠질 수 있는 블록 목록(이번 행동으로 '새로 열린' 블록을 찾기 위해)
+  const freeBefore = new Set(G.blocks.filter(o => o !== b && !blockerOf(G.rows, o)));
+  const cells = b.w * b.h;
+  const danger = rowsToLine(b.r + b.h - 1) < CONFIG.DANGER_ROWS;
+  // 연쇄: 방금 길이 열려 빛나던 블록을 뺐을 때. 피버 중에는 모든 블록이 연쇄로 인정
+  const chained = how === 'tap' && (b.opened > 0 || G.fever > 0);
+  G.chain = chained ? G.chain + 1 : 0;
+  if (chained) { G.chainPops++; G.maxChain = Math.max(G.maxChain, G.chain); }
+  removeBlock(b);
+  G.combo = G.comboTimer > 0 ? G.combo + 1 : 1;
+  G.comboTimer = comboWindow();
+  G.maxCombo = Math.max(G.maxCombo, G.combo);
+  const mult = comboMult() * chainMult() * (G.fever > 0 ? CONFIG.FEVER_MULT : 1) * (b.gold ? goldMult() : 1);
+  const pts = Math.round(CONFIG.SCORE_PER_CELL * cells * mult * (danger ? CONFIG.DANGER_MULT : 1));
+  G.score += pts; G.pops++; G.cellsPopped += cells; if (cells > 1) G.bigPops++;
+  const cx = R.x + R.w / 2, cy = R.y + R.h / 2;
+  if (how === 'hammer') burst(cx, cy, '#dddddd', 18, 260);
+  else G.flying.push({ x: cx, y: cy, w: R.w, h: R.h, d: b.d, sp: specialOf(b), vx: d.dx * CONFIG.FLY_SPEED, vy: d.dy * CONFIG.FLY_SPEED, trail: [] });
+  burst(cx, cy, d.col, 6 + cells * 4, 140 + cells * 30);
+  if (cells >= 4) { G.shake = Math.max(G.shake, CONFIG.SHAKE_BIG_POP); G.hitstop = Math.max(G.hitstop, CONFIG.HITSTOP_BIG_POP); }
+  const label = (b.gold ? '황금! ' : '') + (chained ? '연쇄 ' + G.chain + '! ' : '') + (danger ? '아슬! ' : '') + '+' + pts;
+  popText(cx, cy - 8, label, b.gold ? '#ffd84d' : chained ? '#ffd84d' : danger ? '#ffe066' : '#ffffff', (danger || chained || b.gold ? 18 : 15) + (cells - 1) * 2 + Math.min(G.chain, 4));
+  SFX.pop(G.combo, danger, cells);
+  if (chained) SFX.chain(G.chain);
+  addFever(CONFIG.FEVER_PER_POP + (chained ? CONFIG.FEVER_PER_CHAIN : 0));
+  specialEffect(b, cx, cy);
+  if (b.bomb) explode(b.r, b.c, cx, cy);
+  markOpened(freeBefore);
+  // 아이템 충전: 직접 뺀 블록(망치 포함)만 센다 — 폭발·청소로 없어진 블록은 제외(의도)
+  if (++G.itemPops >= CONFIG.ITEM_EVERY_POPS) { G.itemPops = 0; grantItem(); }
+  trimRows();
+  if (G.blocks.length === 0) allClear();
+  settleFever();
+}
+function freeSet() { return new Set(G.blocks.filter(o => !blockerOf(G.rows, o))); }
+// 이번 행동으로 새로 길이 열린 블록을 빛나게 → 빛나는 동안 빼면 연쇄(모든 제거 경로 공통, SL-019)
+function markOpened(freeBefore) { for (const o of G.blocks) if (!freeBefore.has(o) && !blockerOf(G.rows, o)) o.opened = chainWindow(); }
+function specialOf(b) { return b.bomb ? 'bomb' : b.ice ? 'ice' : b.gold ? 'gold' : null; }
+// 얼음·황금 효과(빠지거나 폭발에 휘말렸을 때 공통). 황금 점수는 부른 쪽에서 계산
+function specialEffect(b, x, y) {
+  if (b.ice) { G.ices++; freezeFor(CONFIG.ICE_SEC, '얼음! 멈춤'); burst(x, y, '#bfefff', 24, 260); }
+  if (b.gold) { G.golds++; addFever(CONFIG.FEVER_GOLD); SFX.gold(); burst(x, y, '#ffd84d', 30, 300); }
+}
+function freezeFor(sec, msg) {
+  G.freeze = Math.max(G.freeze, sec); SFX.freeze();
+  popText(CONFIG.W / 2, CONFIG.BOARD_Y + CONFIG.CELL * 2, msg + ' ' + sec + '초', '#bfefff', 18);
+}
+
+// ===================== 피버 =====================
+function addFever(x) {
+  if (G.fever > 0 || G.state !== 'play') return;
+  G.feverG = Math.min(100, G.feverG + x / feverNeed()); // 게이지는 0~100%로 표시, 필요량이 늘면 같은 행동으로 덜 참
+  // 여기서 바로 발동하지 않는다: 폭발 도중 발동하면 같은 폭발의 블록 점수 배율이 섞임(SL-018). 행동이 끝난 뒤 settleFever()
+}
+function settleFever() { if (G.fever <= 0 && G.feverG >= 100 && G.state === 'play') startFever(); }
+function startFever() {
+  G.fever = feverDur(); G.feverMax = G.fever; G.feverG = 0; G.fevers++;
+  SFX.fever(); G.shake = Math.max(G.shake, 7);
+  popText(CONFIG.W / 2, CONFIG.BOARD_Y + CONFIG.CELL * 3, '피버! 멈춤 · 점수 ×' + CONFIG.FEVER_MULT + ' · 모두 연쇄', '#ffd84d', 18);
+  for (let k = 0; k < 6; k++) burst(CONFIG.BOARD_X + 20 + k * 60, CONFIG.BOARD_Y, '#ffd84d', 10, 240);
+}
+
+// ===================== 위기 아이템 =====================
+function grantItem() {
+  const can = ITEMS.filter(it => G.items[it.k] < CONFIG.ITEM_MAX);
+  if (!can.length) return;
+  const it = can[Math.floor(rng() * can.length)];
+  G.items[it.k]++;
+  SFX.item();
+  popText(itemBtnX(ITEMS.indexOf(it)) + ITEM_BTN.w / 2, ITEM_BTN.y - 8, it.name + ' +1', '#9ff', 15);
+}
+function useItem(k) {
+  if (G.state !== 'play' || DBG.paused || G.cardPick) return;
+  if (k === 'hammer') { if (G.hammer) { G.hammer = false; return; } if (G.items.hammer > 0) G.hammer = true; return; }
+  if (G.items[k] <= 0) return;
+  G.items[k]--; G.itemsUsed++; G.hammer = false;
+  if (k === 'stop') freezeFor(CONFIG.STOP_SEC, '정지!');
+  if (k === 'sweep') { const n = clearBottom(CONFIG.SWEEP_ROWS); popText(CONFIG.W / 2, lineY() - CONFIG.CELL, '청소! ' + n + '개', '#9ff', 18); SFX.sweep(); }
+}
+// 판 맨 아래 n줄에 걸친 블록을 통째로 없앤다(점수 없음). 블록을 빼기만 하므로 판은 계속 풀 수 있다.
+function clearBottom(n) {
+  trimRows();
+  const before = freeSet();
+  const last = G.rows.length - 1, gone = new Set();
+  for (let y = Math.max(0, last - n + 1); y <= last; y++) for (const o of G.rows[y]) if (o) gone.add(o);
+  gone.forEach(o => { const R = blockRect(o); burst(R.x + R.w / 2, R.y + R.h / 2, DIRS[o.d].col, 10, 240); removeBlock(o); });
+  G.shake = Math.max(G.shake, 8);
+  trimRows();
+  markOpened(before);
+  // 아이템·방패로 판이 비면 올 클리어 보너스는 없이 다음 묶음만 바로 내림(아이템 사용에 보상을 겹치지 않음 — 의도, SL-020)
+  if (G.blocks.length === 0 && G.rows.length === 0) { G.scroll = 0; spawnChunk(); trimRows(); }
+  return gone.size;
+}
+
+// ===================== 강화 카드 =====================
+function itemsFull() { return ITEMS.every(it => G.items[it.k] >= CONFIG.ITEM_MAX); }
+function openCards() {
+  const pool = CARDS.filter(c => c.id === 'item' ? !itemsFull() : c.id === 'cash' || c.id === 'charge' || up(c.id) < c.max);
+  const opts = [];
+  while (opts.length < 3 && pool.length) opts.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  G.cardPick = { opts, t: 0 };
+  G.hammer = false;
+  SFX.stage();
+}
+function pickCard(i) {
+  const cp = G.cardPick; if (!cp || DBG.paused || cp.t < CONFIG.CARD_LOCK - 1e-6 || i < 0 || i >= cp.opts.length) return;
+  const c = cp.opts[i];
+  if (c.id === 'item') grantItem();
+  else if (c.id === 'charge') { G.feverG = Math.min(100, G.feverG + 30); }
+  else if (c.id === 'cash') { const pts = 300 * (G.stage + 1); G.score += pts; popText(CONFIG.W / 2, CONFIG.BOARD_Y + CONFIG.CELL * 3, '+' + pts, '#ffd84d', 20); }
+  else G.up[c.id]++;
+  G.cards.push(c.name);
+  G.cardPick = null;
+  SFX.clear();
+  popText(CONFIG.W / 2, CONFIG.BOARD_Y + CONFIG.CELL * 2, c.name + '!', '#ffd84d', 20);
+}
+function cardRect(k) { return { x: 30, y: 168 + k * 106, w: 300, h: 92 }; }
+
+// 폭탄: 빠져나간 자리(r,c) 주변 3×3 칸에 걸친 블록을 통째로 제거. 휘말린 폭탄도 이어서 터진다.
+// 블록을 빼면 길만 늘어나므로 풀 수 있는 판은 계속 풀 수 있다.
+function explode(r, c, px, py) {
+  const queue = [{ r, c, x: px, y: py }]; let n = 0, gained = 0;
+  G.bombs++;
+  while (queue.length) {
+    const q = queue.shift(), R = CONFIG.BOMB_RADIUS;
+    burst(q.x, q.y, '#ffb347', 26, 320);
+    for (let y = q.r - R; y <= q.r + R; y++) for (let x = q.c - R; x <= q.c + R; x++) {
+      const o = G.rows[y] && G.rows[y][x]; if (!o) continue;
+      const OR = blockRect(o), ox = OR.x + OR.w / 2, oy = OR.y + OR.h / 2;
+      removeBlock(o); n++;
+      const pts = Math.round(CONFIG.SCORE_PER_CELL * o.w * o.h * comboMult() * (G.fever > 0 ? CONFIG.FEVER_MULT : 1) * (o.gold ? goldMult() : 1));
+      gained += pts; G.cellsPopped += o.w * o.h;
+      burst(ox, oy, DIRS[o.d].col, 8 + o.w * o.h * 4, 260);
+      specialEffect(o, ox, oy);
+      if (o.bomb) { G.bombs++; queue.push({ r: o.r, c: o.c, x: ox, y: oy }); }
+    }
+  }
+  G.score += gained; G.blasted += n;
+  addFever(CONFIG.FEVER_BOMB);
+  G.shake = Math.max(G.shake, CONFIG.SHAKE_BOMB); G.hitstop = Math.max(G.hitstop, CONFIG.HITSTOP_BOMB);
+  SFX.bomb();
+  popText(px, py + 14, n ? '펑! ' + n + '개 +' + gained : '펑!', '#ffb347', 20);
+}
+
+// 올 클리어: 보너스 + 다음 묶음을 기다리지 않고 바로 내려보냄(콤보 유지)
+function allClear() {
+  const pts = (CONFIG.ALLCLEAR_BASE + CONFIG.ALLCLEAR_STEP * Math.min(G.stage, CONFIG.ALLCLEAR_STAGE_CAP)) * (1 + up('clear'));
+  G.score += pts; G.allClears++;
+  addFever(CONFIG.FEVER_CLEAR);
+  popText(CONFIG.W / 2, CONFIG.BOARD_Y + CONFIG.CELL * 3, '올 클리어! +' + pts, '#7fffd4', 24);
+  SFX.clear(); G.shake = Math.max(G.shake, 6);
+  for (let k = 0; k < 4; k++) burst(CONFIG.BOARD_X + 40 + k * 90, CONFIG.BOARD_Y + CONFIG.CELL * 3, '#7fffd4', 14, 260);
+  G.rows.length = 0; G.scroll = 0;
+  spawnChunk(); trimRows();
+}
+
+function toLogical(cx, cy) { return { x: (cx - VIEW.ox) / VIEW.scale, y: (cy - VIEW.oy) / VIEW.scale }; }
+
+function primaryAction(px, py) {
+  audioInit();
+  if (G.state === 'title') { startGame(); return; }
+  if (G.state === 'over') { if (G.overTimer >= CONFIG.RESTART_DELAY) startGame(); return; }
+  if (G.state === 'play' && px !== undefined) {
+    const c = Math.floor((px - lastShake.x - CONFIG.BOARD_X) / CONFIG.CELL);
+    const i = Math.floor((py - lastShake.y - CONFIG.BOARD_Y) / CONFIG.CELL - G.scroll);
+    G.kbUsed = false;
+    tapCell(i, c);
+  }
+}
+
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (e.pointerType === 'mouse' && e.button !== 0) return; // 마우스는 왼쪽 버튼만
+  const p = toLogical(e.clientX, e.clientY);
+  if (DBG.on && p.y < 24 && Math.abs(p.x - CONFIG.W / 2) < 50) { DBG.on = false; return; }
+  if (G.state === 'play' && DBG.paused) { DBG.paused = false; return; } // 일시정지 중 탭 = 재개만
+  if (G.state === 'play' && G.cardPick) { // 강화 카드 고르기
+    G.cardPick.opts.forEach((c, k) => { const R = cardRect(k); if (p.x >= R.x && p.x <= R.x + R.w && p.y >= R.y && p.y <= R.y + R.h) pickCard(k); });
+    return;
+  }
+  if (G.state === 'play' && p.y >= ITEM_BTN.y - 4) { // 아이템 버튼 줄: 버튼 사각형 안만(SL-028)
+    ITEMS.forEach((it, k) => { const x = itemBtnX(k); if (p.x >= x && p.x <= x + ITEM_BTN.w && p.y <= ITEM_BTN.y + ITEM_BTN.h + 4) { audioInit(); useItem(it.k); } });
+    return;
+  }
+  primaryAction(p.x, p.y);
+}, { passive: false });
+['touchstart', 'touchmove', 'touchend', 'gesturestart', 'dblclick'].forEach(ev => cv.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('keydown', e => {
+  const k = e.key;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Enter'].includes(k)) e.preventDefault();
+  if (k === 'd' || k === 'D') { DBG.on = !DBG.on; return; }
+  if (k === 'p' || k === 'P' || k === 'Escape') { if (G.state === 'play') DBG.paused = !DBG.paused; return; }
+  if (G.state === 'play' && G.cardPick) { if (!e.repeat && (k === '1' || k === '2' || k === '3')) pickCard(+k - 1); return; } // 카드 중엔 다른 입력 무시, 누르고 있던 키의 반복은 무시(SL-026)
+  if (G.state === 'play' && !DBG.paused) {
+    const ik = { q: 'hammer', w: 'stop', e: 'sweep' }[k.toLowerCase()];
+    if (ik) { if (!e.repeat) { audioInit(); useItem(ik); } return; } // 키 반복으로 아이템이 여러 개 쓰이지 않게(SL-027·031)
+  }
+  if (DBG.on) {
+    if (k === 'i' || k === 'I') { DBG.invincible = !DBG.invincible; if (G.state === 'play' && DBG.invincible) G.debugRun = true; return; }
+    if (k === 'b' || k === 'B') { DBG.bot = !DBG.bot; if (G.state === 'play' && DBG.bot) G.debugRun = true; return; }
+    if (k === 'h' || k === 'H') { DBG.hitbox = !DBG.hitbox; return; }
+    if (k === '1') { DBG.timeScale = 0.25; markDebugRun(); return; }
+    if (k === '2') { DBG.timeScale = 1; return; }
+    if (k === '3') { DBG.timeScale = 2; markDebugRun(); return; }
+    if (k === '4') { DBG.timeScale = 4; markDebugRun(); return; }
+    if (k === 'n' || k === 'N') { if (DBG.paused) { DBG.step = true; markDebugRun(); } return; }
+    if (G.state === 'play') {
+      if (k === ']') { G.timeOffset += CONFIG.STAGE_SEC; G.debugRun = true; return; }
+      if (k === '[') { G.timeOffset = Math.max(0, G.timeOffset - CONFIG.STAGE_SEC); G.debugRun = true; return; }
+      if (k === 'r' || k === 'R') { spawnChunk(); G.debugRun = true; return; }
+      const mk = { x: 'bomb', v: 'ice', g: 'gold' }[k.toLowerCase()];
+      if (mk) { const ones = G.blocks.filter(b => b.w === 1 && b.h === 1 && !b.bomb && !b.ice && !b.gold); if (ones.length) { ones[Math.floor(botRng() * ones.length)][mk] = true; G.debugRun = true; } return; }
+      if (k === 'f' || k === 'F') { G.debugRun = true; if (G.fever <= 0) startFever(); return; }
+      if (k === 'k' || k === 'K') { G.debugRun = true; openCards(); return; }
+      if (k === 't' || k === 'T') { G.debugRun = true; for (const it of ITEMS) G.items[it.k] = CONFIG.ITEM_MAX; return; }
+    }
+  }
+  if (k === ' ' || k === 'Enter') {
+    if (e.repeat) return;
+    if (G.state !== 'play') { primaryAction(); return; }
+    audioInit();
+    G.kbUsed = true;
+    tapCell(G.cursor.i, G.cursor.c);
+    return;
+  }
+  if (G.state === 'play' && !DBG.paused) {
+    if (k === 'ArrowLeft') { G.cursor.c = clamp(G.cursor.c - 1, 0, CONFIG.COLS - 1); G.kbUsed = true; }
+    if (k === 'ArrowRight') { G.cursor.c = clamp(G.cursor.c + 1, 0, CONFIG.COLS - 1); G.kbUsed = true; }
+    if (k === 'ArrowUp') { G.cursor.i = clamp(G.cursor.i - 1, 0, Math.max(0, G.rows.length - 1)); G.kbUsed = true; }
+    if (k === 'ArrowDown') { G.cursor.i = clamp(G.cursor.i + 1, 0, Math.max(0, G.rows.length - 1)); G.kbUsed = true; }
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (G.state === 'play') DBG.paused = true; }
+  lastT = performance.now();
+});
+window.addEventListener('blur', () => { if (G && G.state === 'play') DBG.paused = true; });
+
+// ===================== 봇 =====================
+function botStep(dt) {
+  G.botTimer -= dt; if (G.botTimer > 0 || G.stun > 0) return;
+  G.botTimer = CONFIG.BOT_INTERVAL;
+  const last = G.rows.length - 1;
+  // 위기 아이템: 바닥선 0.5줄 안이면 청소, 위험 구역이면 정지
+  if (last >= 0 && G.items.sweep > 0 && rowsToLine(last) < 0.5) { useItem('sweep'); return; }
+  if (G.danger && G.items.stop > 0 && !halted()) { useItem('stop'); return; }
+  const free = [], blocked = [];
+  for (const b of G.blocks) (blockerOf(G.rows, b) ? blocked : free).push(b);
+  if (blocked.length && botRng() < CONFIG.BOT_MISS) { tapBlock(blocked[Math.floor(botRng() * blocked.length)]); return; }
+  if (!free.length) { // 빠질 블록이 없으면 망치로 맨 아래 블록
+    if (G.items.hammer > 0 && blocked.length) { blocked.sort((a, b) => (b.r + b.h) - (a.r + a.h)); useItem('hammer'); tapCell(blocked[0].r, blocked[0].c); }
+    return;
+  }
+  free.sort((a, b) => ((b.opened > 0) - (a.opened > 0)) || (b.gold - a.gold) || (b.r + b.h) - (a.r + a.h) || a.c - b.c);
+  tapBlock(free[0]);
+}
+
+// ===================== 바닥선 판정 =====================
+// 맨 아래 블록의 바닥이 바닥선에 닿으면(거리 0 이하) 게임오버. 무적이면 닿은 줄을 지우고 다시 검사.
+function checkBottom() {
+  trimRows();
+  while (G.state === 'play' && G.rows.length) {
+    const last = G.rows.length - 1;
+    if (rowsToLine(last) > 0) break;
+    if (!DBG.invincible && up('shield') > 0) { // 방패 카드: 한 번 막고 아래 3줄 제거
+      G.up.shield--; G.shieldsUsed++;
+      clearBottom(CONFIG.SHIELD_ROWS);
+      popText(CONFIG.W / 2, lineY() - CONFIG.CELL, '방패가 막았다!', '#9ff', 20); SFX.sweep();
+      continue;
+    }
+    if (!DBG.invincible) {
+      const b = G.rows[last].find(Boolean);
+      gameOver('바닥선 도달 (' + (b.c + 1) + '열 ' + b.w + '×' + b.h + ' ' + DIRS[b.d].name + ' 블록)');
+      return true;
+    }
+    new Set(G.rows[last].filter(Boolean)).forEach(removeBlock); trimRows();
+    popText(CONFIG.W / 2, lineY() - 10, '무적: 블록 삭제', '#aaa', 13);
+  }
+  G.danger = G.rows.length > 0 && rowsToLine(G.rows.length - 1) < CONFIG.DANGER_ROWS;
+  return false;
+}
+
+// ===================== 업데이트 =====================
+function updatePlay(dt) {
+  if (G.cardPick) { // 카드 고르는 동안 게임 전체 정지(시간·하강·타이머 모두)
+    G.cardPick.t += dt;
+    if (DBG.bot && G.cardPick.t > 0.6) pickCard(Math.floor(botRng() * G.cardPick.opts.length));
+    return;
+  }
+  G.time += dt;
+  const effT = G.time + G.timeOffset;
+  const st = Math.floor(effT / CONFIG.STAGE_SEC);
+  if (st > G.stage) {
+    G.stage = st; SFX.stage(); popText(CONFIG.W / 2, CONFIG.BOARD_Y - 10, '단계 ' + (st + 1), '#7fd8ff', 18);
+    if (st % CONFIG.CARD_EVERY === 0) { openCards(); return; }
+  } else G.stage = st;
+  const p = stageParams(G.stage);
+  if (DBG.on && DBG.hitbox) G.debugRun = true; // 디버그 히트박스(빠질 수 있는 블록 표시)를 본 판은 기록 제외
+  if (G.fever > 0) { G.fever -= dt; if (G.fever <= 0) { G.fever = 0; G.chain = 0; popText(CONFIG.W / 2, CONFIG.BOARD_Y + CONFIG.CELL * 2, '피버 끝', '#ffd84d', 16); } }
+  if (G.freeze > 0 && G.fever <= 0) G.freeze = Math.max(0, G.freeze - dt); // 정지·얼음은 피버가 끝난 뒤부터 줄어듦(겹쳐도 손해 없음, SL-021)
+  let cells = 0; for (const b of G.blocks) cells += b.w * b.h;
+  G.boost = cells < CONFIG.EMPTY_BOOST_CELLS && !G.danger; // 위험 구역에 블록이 남아 있으면 가속하지 않음
+  if (!halted()) advanceScroll(p.speed * slowMult() * (G.boost ? CONFIG.EMPTY_BOOST : 1) * dt);
+  // 판이 완전히 비어 있는 동안은 다음 묶음을 기다리는 시간이므로 콤보 타이머를 멈춘다
+  if (G.comboTimer > 0 && G.blocks.length > 0) { G.comboTimer -= dt; if (G.comboTimer <= 0) G.combo = 0; }
+  if (G.stun > 0) G.stun -= dt;
+  let anyOpen = false;
+  for (const b of G.blocks) {
+    if (b.bump > 0) b.bump -= dt; if (b.flash > 0) b.flash -= dt; if (b.born > 0) b.born -= dt;
+    if (b.opened > 0) { b.opened -= dt; if (blockerOf(G.rows, b)) b.opened = 0; else if (b.opened > 0) anyOpen = true; } // 새 묶음에 다시 막히면 빛을 끈다(SL-017)
+  }
+  if (G.chain > 0 && !anyOpen && G.fever <= 0) G.chain = 0; // 이어갈 블록이 없으면 연쇄 끝(SL-024)
+  settleFever();
+  checkBottom();
+  if (G.danger && G.state === 'play') { G.beatTimer -= dt; if (G.beatTimer <= 0) { SFX.beat(); G.beatTimer = 0.7; } } else G.beatTimer = 0;
+  if (DBG.bot && G.state === 'play') botStep(dt);
+}
+
+function update(dt) {
+  if (G.hitstop > 0) { G.hitstop -= dt; return; }
+  if (G.state === 'play') updatePlay(dt);
+  else if (G.state === 'over') {
+    G.overTimer += dt;
+  }
+  // 공통 연출
+  for (let k = G.flying.length - 1; k >= 0; k--) {
+    const f = G.flying[k];
+    f.trail.push({ x: f.x, y: f.y }); if (f.trail.length > 6) f.trail.shift();
+    f.x += f.vx * dt; f.y += f.vy * dt;
+    if (f.x < -150 || f.x > CONFIG.W + 150 || f.y < -150 || f.y > CONFIG.H + 150) G.flying.splice(k, 1);
+  }
+  for (let k = G.parts.length - 1; k >= 0; k--) {
+    const p = G.parts[k]; p.life -= dt; if (p.life <= 0) { G.parts.splice(k, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy = p.vy * 0.92 + 300 * dt;
+  }
+  for (let k = G.texts.length - 1; k >= 0; k--) { const t = G.texts[k]; t.life -= dt; t.y -= 40 * dt; if (t.life <= 0) G.texts.splice(k, 1); }
+  G.shake = Math.max(0, G.shake - CONFIG.SHAKE_DECAY * dt);
+}
+
+// ===================== 그리기 =====================
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+// 가운데 (cx,cy), 크기 w×h 블록. 화살표 크기는 짧은 변 기준, 큰 블록은 화살표를 여러 개 그린다.
+function drawBlock(cx, cy, d, w, h, alpha, extra) {
+  const D = DIRS[d];
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(cx, cy);
+  const rad = Math.min(12, Math.min(w, h) * 0.18);
+  rr(-w / 2, -h / 2, w, h, rad); ctx.fillStyle = D.col; ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.18)'; rr(-w / 2, h / 2 - 6, w, 6, 4); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.16)'; rr(-w / 2 + 4, -h / 2 + 3, w - 8, 4, 2); ctx.fill();
+  if (extra && extra.flash > 0) { ctx.fillStyle = 'rgba(255,60,60,' + (extra.flash / 0.3 * 0.7) + ')'; rr(-w / 2, -h / 2, w, h, rad); ctx.fill(); }
+  if (extra && extra.ice) { // 얼음: 하얀 서리 + 오른쪽 위 눈송이
+    ctx.fillStyle = 'rgba(220,245,255,0.42)'; rr(-w / 2, -h / 2, w, h, rad); ctx.fill();
+    ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 2.5; rr(-w / 2 + 1.5, -h / 2 + 1.5, w - 3, h - 3, rad); ctx.stroke();
+    const sx = w / 2 - 10, sy = -h / 2 + 10; ctx.strokeStyle = '#1b6a8a'; ctx.lineWidth = 2;
+    for (let a = 0; a < 3; a++) { const t = a * Math.PI / 3; ctx.beginPath(); ctx.moveTo(sx - Math.cos(t) * 7, sy - Math.sin(t) * 7); ctx.lineTo(sx + Math.cos(t) * 7, sy + Math.sin(t) * 7); ctx.stroke(); }
+  }
+  if (extra && extra.gold) { // 황금: 금색 두꺼운 테두리 + 반짝이는 별
+    const gl = 0.6 + 0.4 * Math.sin(performance.now() / 150);
+    ctx.strokeStyle = 'rgba(255,216,77,' + gl + ')'; ctx.lineWidth = 4; rr(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4, rad); ctx.stroke();
+    ctx.fillStyle = '#ffd84d'; ctx.beginPath();
+    for (let k = 0; k < 10; k++) { const rr2 = k % 2 ? 3.2 : 8, a = -Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(w / 2 - 11 + Math.cos(a) * rr2, -h / 2 + 11 + Math.sin(a) * rr2); }
+    ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#7a5a00'; ctx.lineWidth = 1; ctx.stroke();
+  }
+  if (extra && extra.bomb) { // 폭탄: 검은 테두리 + 오른쪽 위 폭탄 아이콘(깜빡이는 불꽃)
+    ctx.strokeStyle = '#1b1830'; ctx.lineWidth = 3; rr(-w / 2 + 1.5, -h / 2 + 1.5, w - 3, h - 3, rad); ctx.stroke();
+    const bx = w / 2 - 10, by = -h / 2 + 10;
+    ctx.fillStyle = '#1b1830'; ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = (Math.floor(performance.now() / 120) % 2) ? '#ffe066' : '#ff7a3c';
+    ctx.beginPath(); ctx.arc(bx + 5, by - 6, 2.6, 0, Math.PI * 2); ctx.fill();
+  }
+  // 화살표: 셀 단위로 반복(1칸 블록=1개, 가로 2칸=2개 …), 큰 블록일수록 진하게 보이도록 크기 유지
+  const cell = Math.min(w, h) >= CONFIG.CELL * 1.5 ? Math.min(w, h) : Math.min(w, h);
+  const nx = Math.max(1, Math.round(w / cell)), ny = Math.max(1, Math.round(h / cell));
+  for (let ix = 0; ix < nx; ix++) for (let iy = 0; iy < ny; iy++) {
+    const ax = -w / 2 + (ix + 0.5) * (w / nx), ay = -h / 2 + (iy + 0.5) * (h / ny);
+    drawArrow(ax, ay, cell * 0.9, D.rot);
+  }
+  ctx.restore();
+}
+function drawArrow(x, y, s, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = '#1b1830';
+  ctx.beginPath(); ctx.moveTo(s * 0.3, 0); ctx.lineTo(-s * 0.02, -s * 0.26); ctx.lineTo(-s * 0.02, -s * 0.1); ctx.lineTo(-s * 0.3, -s * 0.1); ctx.lineTo(-s * 0.3, s * 0.1); ctx.lineTo(-s * 0.02, s * 0.1); ctx.lineTo(-s * 0.02, s * 0.26); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function text(t, x, y, size, col, align, weight) {
+  ctx.font = (weight || 'bold') + ' ' + size + 'px system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+  ctx.fillStyle = col; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x, y);
+}
+
+function render() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#15131f'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const s = VIEW.scale * VIEW.dpr;
+  ctx.setTransform(s, 0, 0, s, VIEW.ox * VIEW.dpr, VIEW.oy * VIEW.dpr);
+  ctx.fillStyle = '#1d1a2c'; ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+
+  if (G.state === 'title') { renderTitle(); renderDebug(); return; }
+
+  const sx = (Math.random() - 0.5) * 2 * G.shake, sy = (Math.random() - 0.5) * 2 * G.shake;
+  lastShake.x = sx; lastShake.y = sy;
+  ctx.save(); ctx.translate(sx, sy);
+  const BX = CONFIG.BOARD_X, BY = CONFIG.BOARD_Y, C = CONFIG.CELL, BW = C * CONFIG.COLS, LY = lineY();
+
+  // 판 배경
+  ctx.fillStyle = '#25213a'; rr(BX - 6, BY - 6, BW + 12, LY - BY + 12, 12); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 1;
+  for (let c = 1; c < CONFIG.COLS; c++) { ctx.beginPath(); ctx.moveTo(BX + c * C, BY); ctx.lineTo(BX + c * C, LY); ctx.stroke(); }
+  if (G.freeze > 0 && G.fever <= 0) { ctx.fillStyle = 'rgba(150,220,255,0.13)'; rr(BX - 6, BY - 6, BW + 12, LY - BY + 12, 12); ctx.fill(); }
+  if (G.fever > 0) {
+    const fp = 0.55 + 0.45 * Math.sin(performance.now() / 80);
+    ctx.fillStyle = 'rgba(255,216,77,0.07)'; rr(BX - 6, BY - 6, BW + 12, LY - BY + 12, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,216,77,' + fp + ')'; ctx.lineWidth = 4; rr(BX - 8, BY - 8, BW + 16, LY - BY + 16, 14); ctx.stroke();
+  }
+  // 위험 구역
+  const pulse = G.danger ? 0.25 + 0.2 * Math.sin(performance.now() / 90) : 0.08;
+  ctx.fillStyle = 'rgba(255,70,90,' + pulse + ')'; ctx.fillRect(BX - 6, LY - C * CONFIG.DANGER_ROWS, BW + 12, C * CONFIG.DANGER_ROWS);
+  ctx.fillStyle = '#ff4d6a'; ctx.fillRect(BX - 6, LY, BW + 12, 4);
+  text('아슬 ×' + CONFIG.DANGER_MULT, BX + BW - 2, LY - C * CONFIG.DANGER_ROWS + 10, 11, 'rgba(255,180,190,0.7)', 'right');
+
+  // 블록
+  ctx.save(); ctx.beginPath(); ctx.rect(BX - 6, BY - 6, BW + 12, LY - BY + 16); ctx.clip();
+  const hintA = G.state === 'play' ? clamp(1 - (G.time + G.timeOffset) / CONFIG.HINT_FADE_SEC, 0, 1) : 0;
+  for (const b of G.blocks) {
+    const R = blockRect(b);
+    let cx = R.x + R.w / 2, cy = R.y + R.h / 2;
+    if (b.bump > 0) { const k = Math.sin((b.bump / 0.25) * Math.PI) * 7; cx += b.bx * k; cy += b.by * k; }
+    const born = b.born > 0 ? 1 - b.born / 0.18 : 1;
+    const sc = 0.6 + 0.4 * born;
+    drawBlock(cx, cy, b.d, (R.w - 6) * sc, (R.h - 6) * sc, 1, b);
+    const free = (hintA > 0 || (DBG.on && DBG.hitbox)) ? !blockerOf(G.rows, b) : false;
+    if (b.opened > 0 && G.state === 'play') { // 방금 길이 열린 블록: 노란 테두리가 줄어들며 사라짐(= 연쇄 남은 시간)
+      const k = clamp(b.opened / chainWindow(), 0, 1), pul = 0.6 + 0.4 * Math.sin(performance.now() / 70);
+      ctx.strokeStyle = 'rgba(255,216,77,' + (pul * (0.4 + 0.6 * k)) + ')'; ctx.lineWidth = 2 + 3 * k;
+      rr(cx - R.w / 2 + 1, cy - R.h / 2 + 1, R.w - 2, R.h - 2, 11); ctx.stroke();
+    }
+    if (hintA > 0 && free) { ctx.strokeStyle = 'rgba(255,255,255,' + (0.85 * hintA) + ')'; ctx.lineWidth = 2.5; rr(cx - R.w / 2 + 2, cy - R.h / 2 + 2, R.w - 4, R.h - 4, 10); ctx.stroke(); }
+    if (DBG.on && DBG.hitbox) { if (G.state === 'play') G.debugRun = true; ctx.strokeStyle = free ? '#4dff88' : '#ff4d4d'; ctx.lineWidth = 1; ctx.strokeRect(R.x, R.y, R.w, R.h); }
+  }
+  ctx.restore();
+
+  if (G.hammer && G.state === 'play') { ctx.strokeStyle = 'rgba(255,255,255,' + (0.5 + 0.4 * Math.sin(performance.now() / 90)) + ')'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]); rr(BX - 4, BY - 4, BW + 8, LY - BY + 8, 12); ctx.stroke(); ctx.setLineDash([]); }
+  // 키보드 커서
+  if (G.state === 'play' && G.kbUsed && G.rows.length) {
+    const y = rowY(G.cursor.i);
+    ctx.strokeStyle = G.stun > 0 ? '#888' : '#ffe066'; ctx.lineWidth = 3;
+    rr(BX + G.cursor.c * C + 1, y + 1, C - 2, C - 2, 10); ctx.stroke();
+  }
+  // 날아가는 블록
+  for (const f of G.flying) {
+    f.trail.forEach((p, k) => drawBlock(p.x, p.y, f.d, f.w - 10, f.h - 10, 0.08 * (k + 1), null));
+    drawBlock(f.x, f.y, f.d, f.w - 6, f.h - 6, 1, f.sp ? { [f.sp]: true } : null);
+  }
+  for (const p of G.parts) { ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.col; ctx.fillRect(p.x - p.r / 2, p.y - p.r / 2, p.r, p.r); }
+  ctx.globalAlpha = 1;
+  for (const t of G.texts) { ctx.globalAlpha = clamp(t.life / 0.8, 0, 1); text(t.txt, t.x, t.y, t.size, t.col); }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // HUD
+  text(String(G.score), 18, 36, 30, '#fff', 'left');
+  text('최고 ' + hiScore, 18, 66, 13, '#a9a3c9', 'left', '600');
+  text('단계 ' + (G.stage + 1), CONFIG.W - 18, 30, 14, '#7fd8ff', 'right');
+  if (G.combo >= 2) {
+    const m = comboMult();
+    text(G.combo + ' 콤보  ×' + m.toFixed(1), CONFIG.W - 18, 54, 16, m > 1 ? '#ffe066' : '#fff', 'right');
+    ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(CONFIG.W - 118, 70, 100, 4);
+    ctx.fillStyle = '#ffe066'; ctx.fillRect(CONFIG.W - 118, 70, 100 * clamp(G.comboTimer / comboWindow(), 0, 1), 4);
+  }
+  if (G.chain >= 1 && G.state === 'play') text('연쇄 ' + G.chain + '  ×' + chainMult().toFixed(1), CONFIG.W - 18, 88, 13, '#ffd84d', 'right');
+  if (up('shield') > 0) text('방패 ×' + up('shield'), 18, 86, 12, '#9ff', 'left', '600');
+  // 피버 게이지(판 바로 위)
+  { const gx = CONFIG.BOARD_X, gw = CONFIG.CELL * CONFIG.COLS, gy = 95;
+    ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(gx, gy, gw, 4);
+    const fr = G.fever > 0 ? G.fever / (G.feverMax || feverDur()) : G.feverG / 100;
+    ctx.fillStyle = G.fever > 0 ? '#ffd84d' : '#d9a92a'; ctx.fillRect(gx, gy, gw * clamp(fr, 0, 1), 4); }
+  if (G.state === 'play') {
+    if (G.hammer) { ctx.fillStyle = 'rgba(20,16,36,0.85)'; rr(CONFIG.W / 2 - 128, lineY() - 32, 256, 24, 12); ctx.fill(); text('망치: 없앨 블록을 탭 · 다시 누르면 취소', CONFIG.W / 2, lineY() - 20, 12, '#fff', 'center', '600'); }
+    if (G.fever > 0) text('피버 ×' + CONFIG.FEVER_MULT + '  ' + G.fever.toFixed(1), CONFIG.W / 2, 82, 15, '#ffd84d');
+    else if (G.freeze > 0) text('멈춤 ' + G.freeze.toFixed(1), CONFIG.W / 2, 82, 14, '#bfefff');
+    else if (G.stun > 0) text('멈칫…', CONFIG.W / 2, 82, 14, '#ff8a8a');
+  }
+  if (G.state === 'play' && G.time < 8 && !G.cardPick) text('바깥까지 길이 열린 화살표를 탭 · 노랗게 빛나면 이어서', CONFIG.W / 2, lineY() - CONFIG.CELL * 2 - 18, 12, '#a9a3c9', 'center', '600');
+  // 위기 아이템 버튼
+  if (G.state === 'play') ITEMS.forEach((it, k) => {
+    const x = itemBtnX(k), y = ITEM_BTN.y, n = G.items[it.k], on = n > 0, act = it.k === 'hammer' && G.hammer;
+    ctx.fillStyle = act ? '#4a4270' : on ? '#2d2846' : '#211e33'; rr(x, y, ITEM_BTN.w, ITEM_BTN.h, 10); ctx.fill();
+    ctx.strokeStyle = act ? '#ffffff' : on ? '#7fd8ff' : 'rgba(255,255,255,0.08)'; ctx.lineWidth = act ? 2.5 : 1.5; rr(x, y, ITEM_BTN.w, ITEM_BTN.h, 10); ctx.stroke();
+    text(it.name + ' ' + n, x + ITEM_BTN.w / 2 + 6, y + ITEM_BTN.h / 2, 14, on ? '#fff' : '#5d587a');
+    text(it.key, x + 12, y + ITEM_BTN.h / 2, 10, on ? '#7fd8ff' : '#4a4566', 'center', '600');
+  });
+
+  if (G.cardPick && G.state === 'play') {
+    const cp = G.cardPick, ready = cp.t >= CONFIG.CARD_LOCK;
+    ctx.fillStyle = 'rgba(10,8,20,0.82)'; ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+    text('강화 카드 고르기', CONFIG.W / 2, 128, 22, '#ffd84d');
+    cp.opts.forEach((c, k) => {
+      const R = cardRect(k), lv = up(c.id);
+      ctx.fillStyle = '#2d2846'; rr(R.x, R.y, R.w, R.h, 14); ctx.fill();
+      ctx.strokeStyle = ready ? '#ffd84d' : '#5d587a'; ctx.lineWidth = 2; rr(R.x, R.y, R.w, R.h, 14); ctx.stroke();
+      text(String(k + 1), R.x + 22, R.y + R.h / 2, 20, ready ? '#ffd84d' : '#5d587a');
+      text(c.name, R.x + 44, R.y + 32, 18, '#fff', 'left');
+      text(c.id === 'cash' ? '즉시 ' + 300 * (G.stage + 1) + '점' : c.desc, R.x + 44, R.y + 62, 12, '#d7d2ef', 'left', '600');
+      if (c.max < 99) text('Lv ' + lv + '→' + (lv + 1), R.x + R.w - 14, R.y + 32, 12, '#a9a3c9', 'right', '600');
+    });
+    text('카드를 탭하거나 1·2·3 · 고르는 동안 멈춤', CONFIG.W / 2, 500, 13, '#a9a3c9', 'center', '600');
+  }
+  if (DBG.paused && G.state === 'play') {
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+    text('일시정지', CONFIG.W / 2, CONFIG.H / 2 - 10, 28, '#fff');
+    text('P 또는 화면 탭으로 계속', CONFIG.W / 2, CONFIG.H / 2 + 24, 13, '#ccc', 'center', '600');
+  }
+  if (G.state === 'over') renderOver();
+  renderDebug();
+}
+
+function renderTitle() {
+  const t = performance.now() / 1000;
+  const demo = [['R', 40, 40], ['U', 40, 84], ['L', 84, 40], ['D', 84, 84], ['R', 40, 40]];
+  let x = 26;
+  demo.forEach((dm, k) => { drawBlock(x + dm[1] / 2, 175 + Math.sin(t * 2 + k) * 6, dm[0], dm[1], dm[2], 0.9, null); x += dm[1] + 8; });
+  text('쏙', CONFIG.W / 2, 268, 64, '#fff');
+  text('SLIDE', CONFIG.W / 2, 323, 26, '#ffe066');
+  text('바깥까지 길이 열린 화살표를 탭하면 쏙 빠집니다', CONFIG.W / 2, 380, 13, '#d7d2ef', 'center', '600');
+  text('노랗게 빛나는 블록을 이어 빼면 연쇄 · 게이지가 차면 피버', CONFIG.W / 2, 402, 13, '#ffd84d', 'center', '600');
+  text('폭탄은 펑 · 얼음은 멈춤 · 황금은 ×5 · 아이템 Q W E', CONFIG.W / 2, 424, 13, '#d7d2ef', 'center', '600');
+  text('막힌 걸 누르면 멈칫 · 빨간 선에 닿으면 끝', CONFIG.W / 2, 446, 13, '#ff8a9a', 'center', '600');
+  text('최고 ' + hiScore, CONFIG.W / 2, 484, 15, '#a9a3c9');
+  const a = 0.5 + 0.5 * Math.sin(t * 4);
+  ctx.globalAlpha = 0.4 + 0.6 * a; text('탭하거나 Space로 시작', CONFIG.W / 2, 525, 17, '#fff'); ctx.globalAlpha = 1;
+  text('PC: 방향키로 고르고 Space · 마우스 클릭도 됨', CONFIG.W / 2, 590, 11, '#7d779d', 'center', '500');
+}
+
+function renderOver() {
+  ctx.fillStyle = 'rgba(10,8,20,0.72)'; ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+  text('게임 오버', CONFIG.W / 2, 200, 30, '#ff6b81');
+  text(String(G.score), CONFIG.W / 2, 262, 48, '#fff');
+  if (G.newBest) text('새 최고 기록!', CONFIG.W / 2, 305, 17, '#ffe066');
+  else text('최고 ' + hiScore + (G.debugRun ? '  (디버그 판: 기록 제외)' : ''), CONFIG.W / 2, 305, 14, '#a9a3c9', 'center', '600');
+  text('버틴 시간 ' + G.time.toFixed(1) + '초 · 단계 ' + (G.stage + 1), CONFIG.W / 2, 345, 14, '#d7d2ef', 'center', '600');
+  text('뺀 블록 ' + G.pops + '(큰 블록 ' + G.bigPops + ') · 최대 콤보 ' + G.maxCombo + ' · 막힘 ' + G.bumps, CONFIG.W / 2, 368, 13, '#a9a3c9', 'center', '600');
+  text('최대 연쇄 ' + G.maxChain + ' · 폭탄 ' + G.bombs + '(휘말림 ' + G.blasted + ') · 올 클리어 ' + G.allClears, CONFIG.W / 2, 390, 13, '#a9a3c9', 'center', '600');
+  text('피버 ' + G.fevers + ' · 황금 ' + G.golds + ' · 얼음 ' + G.ices + ' · 아이템 ' + G.itemsUsed + ' · 방패 ' + G.shieldsUsed, CONFIG.W / 2, 412, 13, '#a9a3c9', 'center', '600');
+  if (G.cards.length) { // 같은 카드는 묶어서 ×n, 길면 두 줄로
+    const cnt = {}; for (const n of G.cards) cnt[n] = (cnt[n] || 0) + 1;
+    const parts = Object.keys(cnt).map(n => cnt[n] > 1 ? n + '×' + cnt[n] : n), lines = [''];
+    for (const pt of parts) { const cur = lines[lines.length - 1]; if ((cur + pt).length > 26 && cur) lines.push(pt); else lines[lines.length - 1] = cur ? cur + ', ' + pt : pt; }
+    lines.slice(0, 2).forEach((l, k) => text((k === 0 ? '카드: ' : '') + l + (k === 1 && lines.length > 2 ? ' …' : ''), CONFIG.W / 2, 434 + k * 16, 11, '#7d779d', 'center', '600'));
+  }
+  if (G.overTimer >= CONFIG.RESTART_DELAY) {
+    const a = 0.5 + 0.5 * Math.sin(performance.now() / 160);
+    ctx.globalAlpha = 0.4 + 0.6 * a; text('탭하거나 Space로 다시', CONFIG.W / 2, 486, 17, '#fff'); ctx.globalAlpha = 1;
+  }
+}
+
+function renderDebug() {
+  if (!DBG.on) return;
+  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, CONFIG.H - 172, CONFIG.W, 172);
+  let cells = 0; if (G.blocks) for (const b of G.blocks) cells += b.w * b.h;
+  const p = stageParams(G.stage || 0);
+  const sw = p.sizeW.map(v => v.toFixed(0)).join('/');
+  const lines = [
+    'FPS ' + DBG.fps.toFixed(0) + ' | 블록 ' + (G.blocks ? G.blocks.length : 0) + '(칸 ' + cells + ') 줄 ' + (G.rows ? G.rows.length : 0) + ' 날아감 ' + (G.flying ? G.flying.length : 0) + ' 파티클 ' + (G.parts ? G.parts.length : 0),
+    '단계 ' + ((G.stage || 0) + 1) + ' | 경과 ' + (G.time || 0).toFixed(1) + 's (+' + (G.timeOffset || 0) + ') | 속도 ' + p.speed.toFixed(3) + ' 채움 ' + p.fill + ' 세로 ' + p.vert.toFixed(2),
+    '크기 비중 1×1/2×1/1×2/2×2 ' + sw + ' | 시드 ' + (G.seed || '-') + (fixedSeed !== null ? '(고정)' : '') + ' | scroll ' + (G.scroll || 0).toFixed(2),
+    '[I]무적 ' + (DBG.invincible ? 'ON' : 'off') + '  [B]봇 ' + (DBG.bot ? 'ON' : 'off') + '  [H]히트박스 ' + (DBG.hitbox ? 'ON' : 'off'),
+    '[1-4]속도 ×' + DBG.timeScale + '  [P]정지 ' + (DBG.paused ? 'ON' : 'off') + '  [N]한 프레임',
+    '[ ]단계 [R]2줄 [X]폭탄 [V]얼음 [G]황금 [F]피버 [K]카드 [T]아이템',
+    '피버 ' + (G.feverG || 0).toFixed(0) + '% ' + (G.fever > 0 ? '(' + G.fever.toFixed(1) + 's)' : '') + ' 멈춤 ' + (G.freeze || 0).toFixed(1) + ' 연쇄 ' + (G.chain || 0) + ' 아이템까지 ' + (CONFIG.ITEM_EVERY_POPS - (G.itemPops || 0)) + ' [D]닫기'
+  ];
+  lines.forEach((l, k) => text(l, 8, CONFIG.H - 160 + k * 22, 11, '#9f9', 'left', '500'));
+  text('디버그 닫기', CONFIG.W / 2, 12, 11, '#9f9');
+}
+
+// ===================== 루프 =====================
+const STEP = 1 / 60;
+let lastT = performance.now(), acc = 0, fpsAcc = 0, fpsN = 0;
+function frame(now) {
+  let dt = (now - lastT) / 1000; lastT = now;
+  if (dt > 0.25) dt = 0.25; if (dt < 0) dt = 0;
+  fpsAcc += dt; fpsN++; if (fpsAcc >= 0.5) { DBG.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  const paused = DBG.paused && G.state === 'play';
+  if (!paused) acc += dt * DBG.timeScale;
+  else if (DBG.step) { acc += STEP; DBG.step = false; }
+  let guard = 0;
+  while (acc >= STEP && guard++ < 300) { update(STEP); acc -= STEP; }
+  if (paused) acc = Math.min(acc, STEP);
+  render();
+  requestAnimationFrame(frame);
+}
+
+G = freshState('title');
+window.__G = () => G; window.__DBG = DBG; window.__CONFIG = CONFIG; window.__tap = tapCell; window.__start = startGame;
+window.__check = () => { // QA용: 칸-블록 일관성 검사
+  const errs = [];
+  for (const b of G.blocks) for (let y = b.r; y < b.r + b.h; y++) for (let x = b.c; x < b.c + b.w; x++) if (!G.rows[y] || G.rows[y][x] !== b) errs.push('missing ' + b.id + '@' + y + ',' + x);
+  for (let y = 0; y < G.rows.length; y++) for (let x = 0; x < CONFIG.COLS; x++) {
+    const o = G.rows[y][x]; if (!o) continue;
+    if (!G.blocks.includes(o)) errs.push('orphan@' + y + ',' + x);
+    else if (y < o.r || y >= o.r + o.h || x < o.c || x >= o.c + o.w) errs.push('outside ' + o.id + '@' + y + ',' + x);
+  }
+  for (const b of G.blocks) if (b.r < 0 || b.c < 0 || b.r + b.h > G.rows.length || b.c + b.w > CONFIG.COLS || !DIRS[b.d]) errs.push('bad block ' + b.id);
+  if (!isFinite(G.scroll) || G.scroll < 0 || G.scroll >= CONFIG.CHUNK_ROWS) errs.push('bad scroll ' + G.scroll);
+  if (G.rows.length && (G.cursor.i < 0 || G.cursor.i >= G.rows.length)) errs.push('cursor out ' + G.cursor.i);
+  if (!errs.length && !solvable(G.rows.map(r => r.slice()), G.blocks)) errs.push('unsolvable');
+  return errs;
+};
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
