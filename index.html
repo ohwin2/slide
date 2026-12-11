@@ -4,16 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>[데일리 케쥬얼] 쏙 SLIDE (2026-12-09)</title>
-<meta name="claude:search" content="화살표 블록 퍼즐 아케이드 게임. 위에서 내려오는 격자에서 바깥까지 길이 열린 화살표 블록을 탭해 빼내고, 빨간 바닥선에 닿기 전에 판을 비운다. 블록은 1칸, 가로 2칸, 세로 2칸, 2×2 크기가 섞여 나온다. 방금 길이 열린 블록을 이어 빼는 연쇄와 피버 타임, 폭탄·얼음·황금 특수 블록, 단계마다 고르는 강화 카드, 망치·정지·청소 위기 아이템이 있다. 어두운 보라 바탕에 색과 모양이 다른 화살표 블록, 콤보와 하이스코어. 테트리스처럼 쌓이는 압박과 화살표 탈출 퍼즐을 섞은 캐주얼 게임.">
+<meta name="claude:search" content="화살표 블록 퍼즐 아케이드 게임. 위에서 내려오는 격자에서 바깥까지 길이 열린 화살표 블록을 탭해 빼내고, 빨간 바닥선에 닿기 전에 판을 비운다. 블록은 1칸, 가로 2칸, 세로 2칸, 2×2 크기가 섞여 나온다. 젤리 같은 입체 블록과 보라색 배경의 상용 게임 스타일 화면. 방금 길이 열린 블록을 이어 빼는 연쇄와 피버 타임, 폭탄·얼음·황금 특수 블록, 단계마다 고르는 강화 카드, 망치·정지·청소 위기 아이템이 있다. 어두운 보라 바탕에 색과 모양이 다른 화살표 블록, 콤보와 하이스코어. 테트리스처럼 쌓이는 압박과 화살표 탈출 퍼즐을 섞은 캐주얼 게임.">
+<meta name="theme-color" content="#2a1b63">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
 <style>
-html,body{margin:0;height:100%;background:#15131f;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#140d36;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
 canvas{display:block;position:absolute;left:0;top:0;touch-action:none}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <script>
-/* 쏙 SLIDE — 데일리 케쥬얼 2026-12-09 — v0.4.1
+/* 쏙 SLIDE — 데일리 케쥬얼 2026-12-09 — v0.5.1
  * v0.1 — 첫 프로토타입: 막히지 않은 화살표 타일을 탭해 빼내기, 위에서 내려오는 줄, 콤보 배율, 바닥선 근처 '아슬' ×2, 빈 판 가속, 디버그 패널·자동 봇
  * v0.2 — 크기가 다른 블록(1×1, 가로 2×1, 세로 1×2, 2×2). 줄은 2줄 묶음으로 생성, 점수는 칸 수 × 10, 큰 블록은 흔들림·소리 강화
  * v0.2.1 — ChatGPT QA 반영: 막힘 하강 직후 바닥선 판정(히트스톱 중 살아나기 차단), 바닥선에 닿으면(=0) 끝, 흔들림만큼 탭 좌표 보정,
@@ -28,6 +31,12 @@ canvas{display:block;position:absolute;left:0;top:0;touch-action:none}
  *          청소·방패로 열린 블록도 빛남, 정지·얼음은 피버가 끝난 뒤부터 줄어듦, 연쇄 HUD 잔류, 카드·아이템 키 반복·일시정지 중 입력, 버튼 영역,
  *          가득 찬 아이템의 보급 카드 제외·반복 보상 카드 추가, 피버 게이지 비율, 히트박스 기록 제외 우회, 18단계 뒤 연장전(속도 계속 상승),
  *          올 클리어 보너스 12단계 상한, 망치 안내 위치, 게임오버 카드 목록 줄바꿈, 디버그 특수 블록도 시드 난수
+ * v0.5 — 상용 UI: 화면 전체 배경(양옆 띠 없음), 입체 트레이 판·젤리 블록·흰 화살표, 점수 패널(올라가는 숫자)·단계 링 배지·콤보 알약·불꽃 피버 게이지,
+ *        일시정지 버튼과 메뉴(계속·다시 시작·처음으로·소리), 소리 끄기(M, 저장), 타이틀(로고·게임 시작·게임 방법 그림 설명), 카드(아이콘·레벨 점·등장 연출),
+ *        게임오버(점수 카운트업·새 기록 배지·통계 칸·다시 하기/처음으로 버튼), 아이콘 아이템 버튼, 화면 전환 페이드, Jua 글꼴(못 불러오면 기본 글꼴)
+ * v0.5.1 — ChatGPT UI QA 반영: 게임오버 재시작을 키보드·터치 같은 조건으로, 카드 화면 위에 일시정지 버튼, 전환 중 판 입력 막기,
+ *          디버그 패널이 아이템 버튼을 가리지 않게, 정지 중 흔들림 멈춤, 모든 정지 경로에서 망치 해제, 긴 점수·최고 기록 글자 맞춤,
+ *          방패 표시 분리, 카드 아이콘 12종 두 줄, 망치 안내를 HUD로, 블록·배경을 미리 그려 두고 재사용(성능), 잔상은 단순 도형
  */
 'use strict';
 
@@ -83,10 +92,10 @@ const CONFIG = {
 };
 
 const DIRS = {
-  U: { dx: 0, dy: -1, col: '#38c9b4', rot: -Math.PI / 2, name: '위' },
-  D: { dx: 0, dy: 1, col: '#ff9a3c', rot: Math.PI / 2, name: '아래' },
-  L: { dx: -1, dy: 0, col: '#a47cff', rot: Math.PI, name: '왼쪽' },
-  R: { dx: 1, dy: 0, col: '#ff5c8a', rot: 0, name: '오른쪽' }
+  U: { dx: 0, dy: -1, col: '#1fcfb0', rot: -Math.PI / 2, name: '위' },
+  D: { dx: 0, dy: 1, col: '#ff9426', rot: Math.PI / 2, name: '아래' },
+  L: { dx: -1, dy: 0, col: '#9466ff', rot: Math.PI, name: '왼쪽' },
+  R: { dx: 1, dy: 0, col: '#ff4a88', rot: 0, name: '오른쪽' }
 };
 
 // ===================== 유틸 =====================
@@ -100,12 +109,16 @@ function saveHi(v) { try { localStorage.setItem(CONFIG.HISCORE_KEY, String(v)); 
 
 // ===================== 오디오 =====================
 let AC = null;
+let muted = (() => { try { return localStorage.getItem('sslide_mute') === '1'; } catch (e) { return false; } })();
+function toggleMute() { muted = !muted; try { localStorage.setItem('sslide_mute', muted ? '1' : '0'); } catch (e) { } if (!muted) SFX.click(); }
+let hasTouch = false;   // 터치로 한 번이라도 누르면 키 안내를 숨김
+let uiFade = 0.8;       // 화면 전환 페이드(1 → 0)
 function audioInit() {
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
   if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) { } }
 }
 function tone(f, dur, type, vol, f2) {
-  if (!AC) return;
+  if (!AC || muted) return;
   try {
     const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
     o.type = type || 'square'; o.frequency.setValueAtTime(f, t);
@@ -126,6 +139,7 @@ const SFX = {
   stage() { tone(660, 0.08, 'square', 0.04); setTimeout(() => tone(880, 0.1, 'square', 0.04), 90); },
   over() { tone(300, 0.5, 'sawtooth', 0.08, 50); },
   start() { tone(520, 0.08, 'triangle', 0.06, 780); },
+  click() { tone(660, 0.05, 'triangle', 0.05, 990); },
   chain(n) { const f = 660 * Math.pow(2, Math.min(n, 8) * 2 / 12); tone(f, 0.08, 'square', 0.04, f * 1.5); setTimeout(() => tone(f * 1.5, 0.08, 'triangle', 0.05), 60); },
   bomb() { tone(90, 0.35, 'sawtooth', 0.12, 30); tone(180, 0.2, 'square', 0.05, 40); },
   clear() { [523, 659, 784, 1047].forEach((f, k) => setTimeout(() => tone(f, 0.12, 'triangle', 0.06), k * 70)); },
@@ -139,7 +153,9 @@ const SFX = {
 
 // ===================== 캔버스 =====================
 const cv = document.getElementById('c');
-const ctx = cv.getContext('2d');
+let ctx = cv.getContext('2d');
+const SPRITES = new Map(), SPR_PAD = 6; // 미리 그린 블록 바탕(크기·방향별)
+const BG = { c: null };                 // 미리 그린 화면 배경  // 블록 미리 그리기 때 잠시 다른 캔버스로 바꿔 씀
 let VIEW = { scale: 1, ox: 0, oy: 0, dpr: 1 };
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -148,6 +164,7 @@ function resize() {
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
   const s = Math.min(w / CONFIG.W, h / CONFIG.H);
   VIEW = { scale: s, ox: (w - CONFIG.W * s) / 2, oy: (h - CONFIG.H * s) / 2, dpr };
+  SPRITES.clear(); BG.c = null;  // 해상도가 바뀌면 미리 그린 블록·배경을 새로
 }
 window.addEventListener('resize', resize);
 resize();
@@ -168,7 +185,7 @@ function freshState(state) {
     state, rows: [], blocks: [], scroll: 0, time: 0, stage: 0, score: 0, combo: 0, comboTimer: 0, maxCombo: 0,
     stun: 0, bumps: 0, pops: 0, cellsPopped: 0, bigPops: 0, flying: [], parts: [], texts: [], shake: 0, hitstop: 0,
     overTimer: 0, cause: '', seed: 0, debugRun: false, cursor: { c: 2, i: 0 }, kbUsed: false,
-    botTimer: 0, newBest: false, beatTimer: 0, danger: false, timeOffset: 0, boost: false,
+    botTimer: 0, newBest: false, beatTimer: 0, danger: false, timeOffset: 0, boost: false, dispScore: 0, overShown: 0,
     chain: 0, maxChain: 0, chainPops: 0, bombs: 0, blasted: 0, allClears: 0,
     feverG: 0, fever: 0, feverMax: 0, fevers: 0, freeze: 0, golds: 0, ices: 0,
     up: { combo: 0, chain: 0, slow: 0, bomb: 0, gold: 0, fever: 0, calm: 0, shield: 0, clear: 0 }, cards: [], cardPick: null,
@@ -314,7 +331,7 @@ function startGame() {
   G = freshState('play');
   G.seed = seed;
   G.debugRun = debugAssistOn();
-  DBG.paused = false; DBG.step = false; acc = 0;
+  DBG.paused = false; DBG.step = false; acc = 0; showHelp = false; uiFade = Math.max(uiFade, 0.5);
   lastShake.x = 0; lastShake.y = 0;
   for (let k = 0; k < CONFIG.START_CHUNKS; k++) spawnChunk();
   G.cursor = { c: 2, i: G.rows.length - 1 };
@@ -329,7 +346,7 @@ function gameOver(cause) {
   if (!G.debugRun && G.score > hiScore) { hiScore = G.score; saveHi(hiScore); G.newBest = true; }
   SFX.over();
   for (const b of G.blocks) { const R = blockRect(b); burst(R.x + R.w / 2, R.y + R.h / 2, DIRS[b.d].col, 3 + b.w * b.h, 220); }
-  const log = { game: '쏙 SLIDE v0.4.1', survival: +G.time.toFixed(2), score: G.score, cause, seed: G.seed, stage: G.stage, pops: G.pops, bigPops: G.bigPops, cells: G.cellsPopped, bumps: G.bumps, maxCombo: G.maxCombo, chainPops: G.chainPops, maxChain: G.maxChain, bombs: G.bombs, blasted: G.blasted, allClears: G.allClears, fevers: G.fevers, golds: G.golds, ices: G.ices, itemsUsed: G.itemsUsed, shieldsUsed: G.shieldsUsed, cards: G.cards.slice(), debugRun: G.debugRun };
+  const log = { game: '쏙 SLIDE v0.5.1', survival: +G.time.toFixed(2), score: G.score, cause, seed: G.seed, stage: G.stage, pops: G.pops, bigPops: G.bigPops, cells: G.cellsPopped, bumps: G.bumps, maxCombo: G.maxCombo, chainPops: G.chainPops, maxChain: G.maxChain, bombs: G.bombs, blasted: G.blasted, allClears: G.allClears, fevers: G.fevers, golds: G.golds, ices: G.ices, itemsUsed: G.itemsUsed, shieldsUsed: G.shieldsUsed, cards: G.cards.slice(), debugRun: G.debugRun };
   console.log('[SLIDE] 판 종료', JSON.stringify(log));
   window.__lastRun = log;
 }
@@ -364,7 +381,7 @@ const ITEMS = [
   { k: 'stop', name: '정지', key: 'W', desc: CONFIG.STOP_SEC + '초 동안 멈춤' },
   { k: 'sweep', name: '청소', key: 'E', desc: '맨 아래 2줄 제거' }
 ];
-const ITEM_BTN = { y: 598, w: 104, h: 36, x0: 18, gap: 12 };
+const ITEM_BTN = { y: 602, w: 104, h: 32, x0: 18, gap: 12 };
 function itemBtnX(k) { return ITEM_BTN.x0 + k * (ITEM_BTN.w + ITEM_BTN.gap); }
 
 // 강화 수치(카드 단계에 따라)
@@ -533,7 +550,7 @@ function pickCard(i) {
   SFX.clear();
   popText(CONFIG.W / 2, CONFIG.BOARD_Y + CONFIG.CELL * 2, c.name + '!', '#ffd84d', 20);
 }
-function cardRect(k) { return { x: 30, y: 168 + k * 106, w: 300, h: 92 }; }
+function cardRect(k) { return { x: 24, y: 172 + k * 108, w: 312, h: 96 }; }
 
 // 폭탄: 빠져나간 자리(r,c) 주변 3×3 칸에 걸친 블록을 통째로 제거. 휘말린 폭탄도 이어서 터진다.
 // 블록을 빼면 길만 늘어나므로 풀 수 있는 판은 계속 풀 수 있다.
@@ -578,7 +595,7 @@ function toLogical(cx, cy) { return { x: (cx - VIEW.ox) / VIEW.scale, y: (cy - V
 function primaryAction(px, py) {
   audioInit();
   if (G.state === 'title') { startGame(); return; }
-  if (G.state === 'over') { if (G.overTimer >= CONFIG.RESTART_DELAY) startGame(); return; }
+  if (G.state === 'over') { if (canRestart()) startGame(); return; }
   if (G.state === 'play' && px !== undefined) {
     const c = Math.floor((px - lastShake.x - CONFIG.BOARD_X) / CONFIG.CELL);
     const i = Math.floor((py - lastShake.y - CONFIG.BOARD_Y) / CONFIG.CELL - G.scroll);
@@ -587,18 +604,47 @@ function primaryAction(px, py) {
   }
 }
 
+// 모든 정지 경로(버튼·P·창 포커스 잃음·탭 전환)를 하나로: 정지하면 망치 모드는 해제(SL-048)
+function setPaused(on) { DBG.paused = on; if (on && G) G.hammer = false; }
+const OVER_BTN_FADE = 0.25;
+function canRestart() { return G.state === 'over' && G.overTimer >= CONFIG.RESTART_DELAY + OVER_BTN_FADE; } // 키보드·터치 같은 조건(SL-041)
+function goHome() { G = freshState('title'); DBG.paused = false; showHelp = false; uiFade = 0.6; }
+function titleAction(id) { SFX.click(); if (id === 'start') startGame(); else if (id === 'help') showHelp = true; else if (id === 'sound') toggleMute(); }
+function pauseAction(id) {
+  SFX.click();
+  if (id === 'resume') DBG.paused = false;
+  else if (id === 'restart') startGame();   // 진행 중인 판을 버리고 새로(기록 저장 안 함)
+  else if (id === 'home') goHome();
+  else if (id === 'sound') toggleMute();
+}
+function overAction(id) { SFX.click(); if (id === 'retry') startGame(); else if (id === 'home') goHome(); }
+
 cv.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (e.pointerType === 'mouse' && e.button !== 0) return; // 마우스는 왼쪽 버튼만
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') hasTouch = true;
   const p = toLogical(e.clientX, e.clientY);
+  audioInit();
   if (DBG.on && p.y < 24 && Math.abs(p.x - CONFIG.W / 2) < 50) { DBG.on = false; return; }
-  if (G.state === 'play' && DBG.paused) { DBG.paused = false; return; } // 일시정지 중 탭 = 재개만
-  if (G.state === 'play' && G.cardPick) { // 강화 카드 고르기
+  if (G.state === 'title') {
+    if (showHelp) { if (inRect(p, HELP_CLOSE) || p.y < 96 || p.y > 582) { SFX.click(); showHelp = false; } return; }
+    for (const b of titleButtons()) if (inRect(p, b)) { titleAction(b.id); return; }
+    startGame(); return; // 버튼 밖을 눌러도 시작(한 번 탭으로 시작)
+  }
+  if (G.state === 'over') { // 다시 하기·처음으로 버튼만(실수로 바로 재시작되지 않게)
+    if (canRestart()) for (const b of overButtons()) if (inRect(p, b)) { overAction(b.id); return; }
+    return;
+  }
+  if (G.state !== 'play') return;
+  if (DBG.paused) { for (const b of pauseButtons()) if (inRect(p, b)) { pauseAction(b.id); return; } return; } // 메뉴 밖 탭은 무시
+  if (inRect(p, HUD_PAUSE)) { SFX.click(); setPaused(true); return; } // 카드 화면 위에도 일시정지 버튼을 그림(SL-042)
+  if (uiFade > 0.25) return; // 화면이 막 바뀌는 중(시작 직후 연타)에는 판·아이템 입력 받지 않음(SL-043)
+  if (G.cardPick) { // 강화 카드 고르기
     G.cardPick.opts.forEach((c, k) => { const R = cardRect(k); if (p.x >= R.x && p.x <= R.x + R.w && p.y >= R.y && p.y <= R.y + R.h) pickCard(k); });
     return;
   }
-  if (G.state === 'play' && p.y >= ITEM_BTN.y - 4) { // 아이템 버튼 줄: 버튼 사각형 안만(SL-028)
-    ITEMS.forEach((it, k) => { const x = itemBtnX(k); if (p.x >= x && p.x <= x + ITEM_BTN.w && p.y <= ITEM_BTN.y + ITEM_BTN.h + 4) { audioInit(); useItem(it.k); } });
+  if (p.y >= ITEM_BTN.y - 4) { // 아이템 버튼 줄: 버튼 사각형 안만(SL-028)
+    ITEMS.forEach((it, k) => { const x = itemBtnX(k); if (p.x >= x && p.x <= x + ITEM_BTN.w && p.y <= ITEM_BTN.y + ITEM_BTN.h + 4) useItem(it.k); });
     return;
   }
   primaryAction(p.x, p.y);
@@ -610,7 +656,9 @@ window.addEventListener('keydown', e => {
   const k = e.key;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Enter'].includes(k)) e.preventDefault();
   if (k === 'd' || k === 'D') { DBG.on = !DBG.on; return; }
-  if (k === 'p' || k === 'P' || k === 'Escape') { if (G.state === 'play') DBG.paused = !DBG.paused; return; }
+  if (k === 'm' || k === 'M') { if (!e.repeat) toggleMute(); return; }
+  if (G.state === 'title' && showHelp) { if (k === 'Escape' || k === ' ' || k === 'Enter') showHelp = false; return; }
+  if (k === 'p' || k === 'P' || k === 'Escape') { if (G.state === 'play' && !e.repeat) setPaused(!DBG.paused); return; }
   if (G.state === 'play' && G.cardPick) { if (!e.repeat && (k === '1' || k === '2' || k === '3')) pickCard(+k - 1); return; } // 카드 중엔 다른 입력 무시, 누르고 있던 키의 반복은 무시(SL-026)
   if (G.state === 'play' && !DBG.paused) {
     const ik = { q: 'hammer', w: 'stop', e: 'sweep' }[k.toLowerCase()];
@@ -653,10 +701,10 @@ window.addEventListener('keydown', e => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (G.state === 'play') DBG.paused = true; }
+  if (document.hidden) { if (G.state === 'play') setPaused(true); }
   lastT = performance.now();
 });
-window.addEventListener('blur', () => { if (G && G.state === 'play') DBG.paused = true; });
+window.addEventListener('blur', () => { if (G && G.state === 'play') setPaused(true); });
 
 // ===================== 봇 =====================
 function botStep(dt) {
@@ -743,7 +791,10 @@ function update(dt) {
   if (G.state === 'play') updatePlay(dt);
   else if (G.state === 'over') {
     G.overTimer += dt;
+    G.overShown = G.score * ease(G.overTimer / 0.9); // 게임오버 점수 카운트업
   }
+  G.dispScore += (G.score - G.dispScore) * Math.min(1, dt * 10); // HUD 점수는 따라 올라가게
+  if (Math.abs(G.score - G.dispScore) < 1) G.dispScore = G.score;
   // 공통 연출
   for (let k = G.flying.length - 1; k >= 0; k--) {
     const f = G.flying[k];
@@ -759,227 +810,583 @@ function update(dt) {
   G.shake = Math.max(0, G.shake - CONFIG.SHAKE_DECAY * dt);
 }
 
-// ===================== 그리기 =====================
-function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+// ===================== 그리기 (v0.5 상용 UI) =====================
+const FONT_D = '"Jua","Black Han Sans",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif'; // 제목·숫자
+const FONT_B = 'system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';                         // 본문
+const UI = {
+  bg1: '#2a1b63', bg2: '#140d36', tray1: '#43338c', tray2: '#2b1f61', well: '#170f3a',
+  panel1: '#3a2d80', panel2: '#251a57', ink: '#ffffff', sub: '#c9c1f2', dim: '#8d84bd',
+  gold: '#ffcc33', gold2: '#ff9f1c', green1: '#4ff08b', green2: '#1fb257', red: '#ff4d6a', cyan: '#7fe3ff'
+};
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const ease = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+function rr(x, y, w, h, r) { r = Math.max(0, Math.min(r, w / 2, h / 2)); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function shade(h, k) { const c = hexRgb(h).map(v => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k))); return 'rgb(' + c.join(',') + ')'; }
+function rgba(h, a) { return 'rgba(' + hexRgb(h).join(',') + ',' + a + ')'; }
+for (const k in DIRS) { DIRS[k].lite = shade(DIRS[k].col, 0.35); DIRS[k].dark = shade(DIRS[k].col, -0.32); }
 
-// 가운데 (cx,cy), 크기 w×h 블록. 화살표 크기는 짧은 변 기준, 큰 블록은 화살표를 여러 개 그린다.
-function drawBlock(cx, cy, d, w, h, alpha, extra) {
-  const D = DIRS[d];
-  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(cx, cy);
-  const rad = Math.min(12, Math.min(w, h) * 0.18);
-  rr(-w / 2, -h / 2, w, h, rad); ctx.fillStyle = D.col; ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,0.18)'; rr(-w / 2, h / 2 - 6, w, 6, 4); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.16)'; rr(-w / 2 + 4, -h / 2 + 3, w - 8, 4, 2); ctx.fill();
-  if (extra && extra.flash > 0) { ctx.fillStyle = 'rgba(255,60,60,' + (extra.flash / 0.3 * 0.7) + ')'; rr(-w / 2, -h / 2, w, h, rad); ctx.fill(); }
-  if (extra && extra.ice) { // 얼음: 하얀 서리 + 오른쪽 위 눈송이
-    ctx.fillStyle = 'rgba(220,245,255,0.42)'; rr(-w / 2, -h / 2, w, h, rad); ctx.fill();
-    ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 2.5; rr(-w / 2 + 1.5, -h / 2 + 1.5, w - 3, h - 3, rad); ctx.stroke();
-    const sx = w / 2 - 10, sy = -h / 2 + 10; ctx.strokeStyle = '#1b6a8a'; ctx.lineWidth = 2;
-    for (let a = 0; a < 3; a++) { const t = a * Math.PI / 3; ctx.beginPath(); ctx.moveTo(sx - Math.cos(t) * 7, sy - Math.sin(t) * 7); ctx.lineTo(sx + Math.cos(t) * 7, sy + Math.sin(t) * 7); ctx.stroke(); }
-  }
-  if (extra && extra.gold) { // 황금: 금색 두꺼운 테두리 + 반짝이는 별
-    const gl = 0.6 + 0.4 * Math.sin(performance.now() / 150);
-    ctx.strokeStyle = 'rgba(255,216,77,' + gl + ')'; ctx.lineWidth = 4; rr(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4, rad); ctx.stroke();
-    ctx.fillStyle = '#ffd84d'; ctx.beginPath();
-    for (let k = 0; k < 10; k++) { const rr2 = k % 2 ? 3.2 : 8, a = -Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(w / 2 - 11 + Math.cos(a) * rr2, -h / 2 + 11 + Math.sin(a) * rr2); }
-    ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#7a5a00'; ctx.lineWidth = 1; ctx.stroke();
-  }
-  if (extra && extra.bomb) { // 폭탄: 검은 테두리 + 오른쪽 위 폭탄 아이콘(깜빡이는 불꽃)
-    ctx.strokeStyle = '#1b1830'; ctx.lineWidth = 3; rr(-w / 2 + 1.5, -h / 2 + 1.5, w - 3, h - 3, rad); ctx.stroke();
-    const bx = w / 2 - 10, by = -h / 2 + 10;
-    ctx.fillStyle = '#1b1830'; ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = (Math.floor(performance.now() / 120) % 2) ? '#ffe066' : '#ff7a3c';
-    ctx.beginPath(); ctx.arc(bx + 5, by - 6, 2.6, 0, Math.PI * 2); ctx.fill();
-  }
-  // 화살표: 셀 단위로 반복(1칸 블록=1개, 가로 2칸=2개 …), 큰 블록일수록 진하게 보이도록 크기 유지
-  const cell = Math.min(w, h) >= CONFIG.CELL * 1.5 ? Math.min(w, h) : Math.min(w, h);
-  const nx = Math.max(1, Math.round(w / cell)), ny = Math.max(1, Math.round(h / cell));
-  for (let ix = 0; ix < nx; ix++) for (let iy = 0; iy < ny; iy++) {
-    const ax = -w / 2 + (ix + 0.5) * (w / nx), ay = -h / 2 + (iy + 0.5) * (h / ny);
-    drawArrow(ax, ay, cell * 0.9, D.rot);
+// 글자: o = { size, col, align, d(제목 글꼴), w(굵기), stroke, lw, base }
+function text(t, x, y, size, col, align, weight) { tx(t, x, y, { size, col, align, w: weight }); }
+function tx(t, x, y, o) {
+  ctx.font = (o.w || (o.d ? '400' : '700')) + ' ' + o.size + 'px ' + (o.d ? FONT_D : FONT_B);
+  ctx.textAlign = o.align || 'center'; ctx.textBaseline = o.base || 'middle';
+  if (o.stroke) { ctx.lineJoin = 'round'; ctx.strokeStyle = o.stroke; ctx.lineWidth = o.lw || 4; ctx.strokeText(t, x, y); }
+  ctx.fillStyle = o.col || UI.ink; ctx.fillText(t, x, y);
+}
+function fitSize(t, size, maxW, d) { let s2 = size; while (s2 > 10 && tw(t, s2, d) > maxW) s2--; return s2; } // 폭에 맞춰 글자 줄이기
+function tw(t, size, d, w) { ctx.font = (w || (d ? '400' : '700')) + ' ' + size + 'px ' + (d ? FONT_D : FONT_B); return ctx.measureText(t).width; }
+
+// 3D 알약 버튼. kind: 'green' | 'purple' | 'gold' | 'ghost'
+function button(b, label, kind, icon, opt) {
+  opt = opt || {};
+  const pal = { green: [UI.green1, UI.green2, '#137a3b'], purple: ['#8a74ff', '#5b45d6', '#3b2a9a'], gold: [UI.gold, UI.gold2, '#b86b00'], ghost: ['#4a3d93', '#3a2e7a', '#261c57'] }[kind || 'purple'];
+  const press = opt.pulse ? 1 + 0.03 * Math.sin(performance.now() / 260) : 1;
+  ctx.save(); ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.scale(press, press); ctx.translate(-b.w / 2, -b.h / 2);
+  ctx.globalAlpha *= opt.alpha == null ? 1 : opt.alpha;
+  const r = Math.min(b.h / 2, 18);
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'; rr(0, 5, b.w, b.h, r); ctx.fill();
+  ctx.fillStyle = pal[2]; rr(0, 3, b.w, b.h, r); ctx.fill();
+  const g = ctx.createLinearGradient(0, 0, 0, b.h); g.addColorStop(0, pal[0]); g.addColorStop(1, pal[1]);
+  ctx.fillStyle = g; rr(0, 0, b.w, b.h - 1, r); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.22)'; rr(6, 3, b.w - 12, b.h * 0.36, r * 0.7); ctx.fill();
+  const size = opt.size || Math.round(b.h * 0.4);
+  const iw = icon ? size * 1.1 + 6 : 0, lw = label ? tw(label, size, true) : 0, x0 = b.w / 2 - (iw + lw) / 2;
+  if (icon) drawIcon(icon, x0 + size * 0.55, b.h / 2 - 1, size * 1.05, '#fff');
+  if (label) tx(label, x0 + iw + lw / 2, b.h / 2, { size, d: true, stroke: rgba('#000000', 0.18), lw: 3 });
+  ctx.restore();
+}
+function inRect(p, b) { return b && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h; }
+
+// 패널(둥근 카드)
+function panel(x, y, w, h, r, c1, c2, edge) {
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; rr(x, y + 6, w, h, r); ctx.fill();
+  const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, c1 || UI.panel1); g.addColorStop(1, c2 || UI.panel2);
+  ctx.fillStyle = g; rr(x, y, w, h, r); ctx.fill();
+  ctx.strokeStyle = edge || 'rgba(255,255,255,0.16)'; ctx.lineWidth = 2; rr(x + 1, y + 1, w - 2, h - 2, r - 1); ctx.stroke();
+}
+// 리본 머리띠
+function ribbon(cx, cy, w, label, c1, c2) {
+  const h = 40;
+  ctx.fillStyle = shade(c2, -0.35);
+  ctx.beginPath(); ctx.moveTo(cx - w / 2 - 16, cy - h / 2 + 8); ctx.lineTo(cx - w / 2 + 10, cy - h / 2 + 8); ctx.lineTo(cx - w / 2 + 10, cy + h / 2 + 6); ctx.lineTo(cx - w / 2 - 16, cy + h / 2 + 6); ctx.lineTo(cx - w / 2 - 6, cy + 7); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx + w / 2 + 16, cy - h / 2 + 8); ctx.lineTo(cx + w / 2 - 10, cy - h / 2 + 8); ctx.lineTo(cx + w / 2 - 10, cy + h / 2 + 6); ctx.lineTo(cx + w / 2 + 16, cy + h / 2 + 6); ctx.lineTo(cx + w / 2 + 6, cy + 7); ctx.closePath(); ctx.fill();
+  const g = ctx.createLinearGradient(0, cy - h / 2, 0, cy + h / 2); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  ctx.fillStyle = g; rr(cx - w / 2, cy - h / 2, w, h, 10); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.2)'; rr(cx - w / 2 + 6, cy - h / 2 + 3, w - 12, 12, 6); ctx.fill();
+  tx(label, cx, cy + 1, { size: 22, d: true, stroke: shade(c2, -0.45), lw: 5 });
+}
+
+// ---------- 아이콘(벡터) ----------
+function drawIcon(k, x, y, s, col) {
+  ctx.save(); ctx.translate(x, y); const u = s / 24; ctx.scale(u, u);
+  ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const P = d => { ctx.beginPath(); d(); };
+  switch (k) {
+    case 'play': P(() => { ctx.moveTo(-6, -9); ctx.lineTo(9, 0); ctx.lineTo(-6, 9); ctx.closePath(); }); ctx.fill(); break;
+    case 'pause': rr(-7, -9, 5, 18, 2); ctx.fill(); rr(2, -9, 5, 18, 2); ctx.fill(); break;
+    case 'retry': P(() => ctx.arc(0, 0, 8, -Math.PI * 0.35, Math.PI * 1.45)); ctx.stroke(); P(() => { ctx.moveTo(3, -12); ctx.lineTo(9, -7); ctx.lineTo(2, -4); ctx.closePath(); }); ctx.fill(); break;
+    case 'home': P(() => { ctx.moveTo(-10, 0); ctx.lineTo(0, -9); ctx.lineTo(10, 0); }); ctx.stroke(); rr(-7, -1, 14, 10, 2); ctx.fill(); break;
+    case 'sound': case 'mute':
+      P(() => { ctx.moveTo(-10, -4); ctx.lineTo(-5, -4); ctx.lineTo(1, -9); ctx.lineTo(1, 9); ctx.lineTo(-5, 4); ctx.lineTo(-10, 4); ctx.closePath(); }); ctx.fill();
+      if (k === 'sound') { P(() => ctx.arc(2, 0, 6, -0.8, 0.8)); ctx.stroke(); P(() => ctx.arc(2, 0, 10, -0.8, 0.8)); ctx.stroke(); }
+      else { P(() => { ctx.moveTo(5, -5); ctx.lineTo(11, 5); ctx.moveTo(11, -5); ctx.lineTo(5, 5); }); ctx.stroke(); }
+      break;
+    case 'help': P(() => ctx.arc(0, 0, 10, 0, Math.PI * 2)); ctx.stroke(); tx('?', 0, 1, { size: 15, col, w: '900' }); break;
+    case 'close': P(() => { ctx.moveTo(-7, -7); ctx.lineTo(7, 7); ctx.moveTo(7, -7); ctx.lineTo(-7, 7); }); ctx.lineWidth = 3.4; ctx.stroke(); break;
+    case 'crown': P(() => { ctx.moveTo(-10, 7); ctx.lineTo(-10, -6); ctx.lineTo(-5, 0); ctx.lineTo(0, -9); ctx.lineTo(5, 0); ctx.lineTo(10, -6); ctx.lineTo(10, 7); ctx.closePath(); }); ctx.fill(); break;
+    case 'hammer':
+      ctx.rotate(-0.6); rr(-2, -3, 4, 15, 1.5); ctx.fill(); rr(-9, -10, 18, 8, 2.5); ctx.fill(); break;
+    case 'stop': case 'clock':
+      P(() => ctx.arc(0, 2, 9, 0, Math.PI * 2)); ctx.stroke(); rr(-3, -12, 6, 3, 1); ctx.fill();
+      P(() => { ctx.moveTo(0, 2); ctx.lineTo(0, -3); ctx.moveTo(0, 2); ctx.lineTo(4, 4); }); ctx.stroke(); break;
+    case 'sweep':
+      ctx.rotate(0.5); rr(-1.5, -12, 3, 13, 1.5); ctx.fill();
+      P(() => { ctx.moveTo(-7, 1); ctx.lineTo(7, 1); ctx.lineTo(9, 11); ctx.lineTo(-9, 11); ctx.closePath(); }); ctx.fill(); break;
+    case 'flame':
+      P(() => { ctx.moveTo(0, -11); ctx.bezierCurveTo(8, -3, 9, 3, 7, 7); ctx.bezierCurveTo(4, 12, -4, 12, -7, 7); ctx.bezierCurveTo(-9, 2, -5, -2, -3, -5); ctx.bezierCurveTo(-2, -1, 0, 0, 1, -2); ctx.closePath(); }); ctx.fill(); break;
+    case 'bolt': P(() => { ctx.moveTo(2, -12); ctx.lineTo(-7, 2); ctx.lineTo(-1, 2); ctx.lineTo(-3, 12); ctx.lineTo(7, -2); ctx.lineTo(1, -2); ctx.closePath(); }); ctx.fill(); break;
+    case 'link': ctx.lineWidth = 3; rr(-11, -4, 12, 8, 4); ctx.stroke(); rr(-1, -4, 12, 8, 4); ctx.stroke(); break;
+    case 'turtle': P(() => ctx.ellipse(0, 1, 9, 6, 0, Math.PI, 0)); ctx.fill(); rr(-10, 1, 20, 3, 1.5); ctx.fill(); P(() => ctx.arc(11, -1, 3, 0, Math.PI * 2)); ctx.fill(); break;
+    case 'bomb': P(() => ctx.arc(-1, 3, 8, 0, Math.PI * 2)); ctx.fill(); rr(2, -8, 5, 5, 1.5); ctx.fill(); P(() => { ctx.moveTo(6, -7); ctx.quadraticCurveTo(10, -11, 9, -12); }); ctx.stroke(); break;
+    case 'star': P(() => { for (let i = 0; i < 10; i++) { const r2 = i % 2 ? 4.6 : 11, a = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); } ctx.closePath(); }); ctx.fill(); break;
+    case 'feather': P(() => { ctx.moveTo(-8, 10); ctx.quadraticCurveTo(-6, -8, 9, -10); ctx.quadraticCurveTo(6, 4, -8, 10); ctx.closePath(); }); ctx.fill(); break;
+    case 'shield': P(() => { ctx.moveTo(0, -11); ctx.lineTo(9, -7); ctx.lineTo(8, 3); ctx.quadraticCurveTo(5, 9, 0, 12); ctx.quadraticCurveTo(-5, 9, -8, 3); ctx.lineTo(-9, -7); ctx.closePath(); }); ctx.fill(); break;
+    case 'sparkle': for (const [sx, sy, r2] of [[-3, -2, 9], [7, 7, 4.5]]) { P(() => { for (let i = 0; i < 8; i++) { const rad = i % 2 ? r2 * 0.28 : r2, a = i * Math.PI / 4; ctx.lineTo(sx + Math.cos(a) * rad, sy + Math.sin(a) * rad); } ctx.closePath(); }); ctx.fill(); } break;
+    case 'box': rr(-9, -5, 18, 14, 2.5); ctx.fill(); rr(-11, -9, 22, 5, 2); ctx.fill(); break;
+    case 'coin': P(() => ctx.arc(0, 0, 10, 0, Math.PI * 2)); ctx.fill(); tx('P', 0, 1, { size: 13, col: 'rgba(0,0,0,0.35)', w: '900' }); break;
+    case 'snow': for (let a = 0; a < 3; a++) { const t = a * Math.PI / 3; P(() => { ctx.moveTo(-Math.cos(t) * 10, -Math.sin(t) * 10); ctx.lineTo(Math.cos(t) * 10, Math.sin(t) * 10); }); ctx.stroke(); } break;
   }
   ctx.restore();
+}
+
+// ---------- 블록 ----------
+function arrowPath(s) {
+  ctx.beginPath(); ctx.moveTo(s * 0.32, 0); ctx.lineTo(-s * 0.02, -s * 0.28); ctx.lineTo(-s * 0.02, -s * 0.11); ctx.lineTo(-s * 0.3, -s * 0.11);
+  ctx.lineTo(-s * 0.3, s * 0.11); ctx.lineTo(-s * 0.02, s * 0.11); ctx.lineTo(-s * 0.02, s * 0.28); ctx.closePath();
 }
 function drawArrow(x, y, s, rot) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-  ctx.fillStyle = '#1b1830';
-  ctx.beginPath(); ctx.moveTo(s * 0.3, 0); ctx.lineTo(-s * 0.02, -s * 0.26); ctx.lineTo(-s * 0.02, -s * 0.1); ctx.lineTo(-s * 0.3, -s * 0.1); ctx.lineTo(-s * 0.3, s * 0.1); ctx.lineTo(-s * 0.02, s * 0.1); ctx.lineTo(-s * 0.02, s * 0.26); ctx.closePath(); ctx.fill();
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.lineJoin = 'round';
+  ctx.save(); ctx.translate(0, 0); ctx.rotate(-rot); ctx.translate(0, 2); ctx.rotate(rot); // 아래로 2px 그림자
+  arrowPath(s); ctx.fillStyle = 'rgba(30,10,60,0.35)'; ctx.fill(); ctx.restore();
+  arrowPath(s); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
+  ctx.restore();
+}
+// 가운데 (cx,cy), 크기 w×h 블록. 젤리 느낌: 위가 밝은 그라데이션 + 윗면 광택 + 아래 두께
+// 바탕(그림자·몸통·광택·화살표)은 크기·방향마다 한 번만 그려 두고 재사용(SL-058), 특수 표식·번쩍임은 매번 위에 그림
+function blockBase(d, w, h) {
+  const D = DIRS[d], rad = Math.min(13, Math.min(w, h) * 0.24), base = Math.max(3, Math.min(6, h * 0.1));
+  ctx.fillStyle = 'rgba(10,4,30,0.35)'; rr(-w / 2, -h / 2 + 3, w, h, rad); ctx.fill();            // 바닥 그림자
+  ctx.fillStyle = D.dark; rr(-w / 2, -h / 2, w, h, rad); ctx.fill();                                // 두께(아랫면)
+  const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2 - base); g.addColorStop(0, D.lite); g.addColorStop(1, D.col);
+  ctx.fillStyle = g; rr(-w / 2, -h / 2, w, h - base, rad); ctx.fill();                              // 윗면
+  ctx.fillStyle = 'rgba(255,255,255,0.28)'; rr(-w / 2 + 4, -h / 2 + 3, w - 8, Math.min(10, h * 0.22), rad * 0.6); ctx.fill(); // 광택
+  const cell = Math.min(w, h), nx = Math.max(1, Math.round(w / cell)), ny = Math.max(1, Math.round(h / cell));
+  for (let ix = 0; ix < nx; ix++) for (let iy = 0; iy < ny; iy++)
+    drawArrow(-w / 2 + (ix + 0.5) * (w / nx), -h / 2 + (iy + 0.5) * ((h - base) / ny), cell * 0.88, D.rot);
+}
+function blockSprite(d, w, h) {
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  const k = VIEW.scale * VIEW.dpr * 1.25, key = d + w.toFixed(1) + 'x' + h.toFixed(1) + '@' + k.toFixed(3);
+  let c = SPRITES.get(key);
+  if (!c) {
+    if (SPRITES.size > 160) SPRITES.clear();
+    c = document.createElement('canvas');
+    if (!c || !c.getContext) return null;
+    c.width = Math.ceil((w + SPR_PAD * 2) * k); c.height = Math.ceil((h + SPR_PAD * 2) * k);
+    const g = c.getContext('2d'); if (!g) return null;
+    const saved = ctx; ctx = g;
+    try { g.setTransform(k, 0, 0, k, (w / 2 + SPR_PAD) * k, (h / 2 + SPR_PAD) * k); blockBase(d, w, h); } finally { ctx = saved; }
+    SPRITES.set(key, c);
+  }
+  return c;
+}
+function drawBlock(cx, cy, d, w, h, alpha, extra) {
+  ctx.save(); ctx.globalAlpha *= alpha;
+  const spr = w > 2 && h > 2 ? blockSprite(d, w, h) : null;
+  if (spr) ctx.drawImage(spr, cx - w / 2 - SPR_PAD, cy - h / 2 - SPR_PAD, w + SPR_PAD * 2, h + SPR_PAD * 2);
+  ctx.translate(cx, cy);
+  if (!spr) blockBase(d, w, h);
+  const rad = Math.min(13, Math.min(w, h) * 0.24);
+  if (extra && extra.flash > 0) { ctx.fillStyle = 'rgba(255,40,70,' + (extra.flash / 0.3 * 0.65) + ')'; rr(-w / 2, -h / 2, w, h, rad); ctx.fill(); }
+  if (extra && extra.ice) {
+    ctx.fillStyle = 'rgba(225,248,255,0.5)'; rr(-w / 2, -h / 2, w, h, rad); ctx.fill();
+    ctx.strokeStyle = '#f2fdff'; ctx.lineWidth = 2.5; rr(-w / 2 + 1.5, -h / 2 + 1.5, w - 3, h - 3, rad); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.moveTo(-w / 2 + 6, h / 2 - 8); ctx.lineTo(-w / 2 + 16, -h / 2 + 6); ctx.lineTo(-w / 2 + 21, -h / 2 + 6); ctx.lineTo(-w / 2 + 11, h / 2 - 8); ctx.closePath(); ctx.fill();
+    drawArrow(0, -2, Math.min(w, h) * 0.88, DIRS[d].rot); // 서리 위로 화살표를 다시(방향이 잘 보이게)
+  }
+  if (extra && extra.gold) {
+    const gl = 0.65 + 0.35 * Math.sin(performance.now() / 150), a0 = ctx.globalAlpha;
+    const gg = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2); gg.addColorStop(0, '#fff6b0'); gg.addColorStop(0.5, '#ffcc33'); gg.addColorStop(1, '#e08a00');
+    ctx.strokeStyle = gg; ctx.globalAlpha = a0 * gl; ctx.lineWidth = 4; rr(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4, rad - 1); ctx.stroke(); ctx.globalAlpha = a0;
+  }
+  if (extra && extra.bomb) { ctx.strokeStyle = '#1b1035'; ctx.lineWidth = 3; rr(-w / 2 + 1.5, -h / 2 + 1.5, w - 3, h - 3, rad); ctx.stroke(); }
+  const sp = extra && (extra.bomb ? 'bomb' : extra.ice ? 'ice' : extra.gold ? 'gold' : null);
+  if (sp) {
+    const br = Math.min(9, Math.min(w, h) * 0.24), bx = w / 2 - br, by = -h / 2 + br; // 작은 블록에선 표식도 작게
+    ctx.fillStyle = sp === 'bomb' ? '#1b1035' : sp === 'ice' ? '#2b8fc0' : '#b36b00';
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+    drawIcon(sp === 'bomb' ? 'bomb' : sp === 'ice' ? 'snow' : 'star', bx, by, br * 1.45, sp === 'gold' ? '#ffe680' : '#fff');
+    if (sp === 'bomb') { ctx.fillStyle = (Math.floor(performance.now() / 120) % 2) ? '#ffe066' : '#ff7a3c'; ctx.beginPath(); ctx.arc(bx + br * 0.55, by - br * 0.78, br * 0.27, 0, Math.PI * 2); ctx.fill(); }
+  }
   ctx.restore();
 }
 
-function text(t, x, y, size, col, align, weight) {
-  ctx.font = (weight || 'bold') + ' ' + size + 'px system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
-  ctx.fillStyle = col; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x, y);
+// ---------- 배경 ----------
+function drawBackdrop() { // 화면 전체(양옆 여백까지): 그라데이션 + 은은한 빛. 크기가 바뀔 때만 다시 그림(SL-060)
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const W = cv.width, H = cv.height;
+  if (!BG.c || BG.c.width !== W || BG.c.height !== H) {
+    const c = typeof document !== 'undefined' && document.createElement ? document.createElement('canvas') : null;
+    const g2 = c && c.getContext ? (c.width = W, c.height = H, c.getContext('2d')) : null;
+    const saved = ctx; if (g2) ctx = g2;
+    try {
+      const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, UI.bg1); g.addColorStop(1, UI.bg2);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      const rg = ctx.createRadialGradient(W / 2, H * 0.28, 0, W / 2, H * 0.28, Math.max(W, H) * 0.6);
+      rg.addColorStop(0, 'rgba(140,100,255,0.22)'); rg.addColorStop(1, 'rgba(140,100,255,0)');
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+    } finally { ctx = saved; }
+    BG.c = g2 ? c : null;
+  }
+  if (BG.c) ctx.drawImage(BG.c, 0, 0);
+  if (G && G.fever > 0) { const fp = 0.10 + 0.06 * Math.sin(performance.now() / 120); ctx.fillStyle = 'rgba(255,170,40,' + fp + ')'; ctx.fillRect(0, 0, W, H); }
+}
+// 떠다니는 장식 블록(타이틀) — 시간만으로 위치 계산
+const DECOR = [['R', 1, 1, 30, 120, 26], ['U', 1, 2, 300, 540, 18], ['L', 2, 1, 250, 70, 22], ['D', 1, 1, 60, 470, 15], ['R', 2, 2, 210, 600, 12], ['U', 1, 1, 330, 250, 20], ['L', 1, 1, 15, 330, 17]];
+function drawDecor(t, a) {
+  for (const [d, w, h, x0, y0, sp] of DECOR) {
+    const D = DIRS[d], span = 460;
+    let x = x0 + D.dx * sp * t, y = y0 + D.dy * sp * t;
+    x = ((x + 50) % span + span) % span - 50; y = ((y + 50) % 740 + 740) % 740 - 50;
+    drawBlock(x, y, d, w * 30, h * 30, a, null);
+  }
 }
 
+// ---------- 판 ----------
+function drawBoardFrame() {
+  const BX = CONFIG.BOARD_X, BY = CONFIG.BOARD_Y, C = CONFIG.CELL, BW = C * CONFIG.COLS, LY = lineY();
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(BX - 9, BY - 8 + 8, BW + 18, LY - BY + 14, 20); ctx.fill();
+  const g = ctx.createLinearGradient(0, BY - 8, 0, LY + 6); g.addColorStop(0, UI.tray1); g.addColorStop(1, UI.tray2);
+  ctx.fillStyle = g; rr(BX - 9, BY - 8, BW + 18, LY - BY + 14, 20); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; rr(BX - 8, BY - 7, BW + 16, LY - BY + 12, 19); ctx.stroke();
+  ctx.fillStyle = UI.well; rr(BX - 3, BY - 3, BW + 6, LY - BY + 4, 13); ctx.fill();
+  // 바둑판 무늬(고정, 아주 옅게)
+  ctx.save(); rr(BX - 3, BY - 3, BW + 6, LY - BY + 4, 13); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.025)';
+  for (let r = 0; r < CONFIG.ROWS; r++) for (let c = 0; c < CONFIG.COLS; c++) if ((r + c) % 2 === 0) ctx.fillRect(BX + c * C, BY + r * C, C, C);
+  if (G.freeze > 0 && G.fever <= 0) { ctx.fillStyle = 'rgba(150,225,255,0.12)'; ctx.fillRect(BX - 3, BY - 3, BW + 6, LY - BY + 6); }
+  // 위험 구역: 아래로 갈수록 빨갛게 + 사선 무늬
+  const zy = LY - C * CONFIG.DANGER_ROWS, pulse = G.danger ? 0.55 + 0.45 * Math.sin(performance.now() / 90) : 0.35;
+  const dz = ctx.createLinearGradient(0, zy, 0, LY); dz.addColorStop(0, 'rgba(255,60,90,0)'); dz.addColorStop(1, 'rgba(255,60,90,' + (0.34 * pulse) + ')');
+  ctx.fillStyle = dz; ctx.fillRect(BX - 3, zy, BW + 6, LY - zy);
+  ctx.strokeStyle = 'rgba(255,90,120,' + (0.07 * pulse + 0.03) + ')'; ctx.lineWidth = 6;
+  for (let x = BX - 40; x < BX + BW + 40; x += 22) { ctx.beginPath(); ctx.moveTo(x, LY); ctx.lineTo(x + 40, zy); ctx.stroke(); }
+  ctx.restore();
+  // 바닥선
+  const lg = ctx.createLinearGradient(BX, 0, BX + BW, 0); lg.addColorStop(0, '#ff3d6e'); lg.addColorStop(0.5, '#ff7a8f'); lg.addColorStop(1, '#ff3d6e');
+  ctx.shadowColor = 'rgba(255,60,100,0.9)'; ctx.shadowBlur = G.danger ? 14 : 6;
+  ctx.fillStyle = lg; rr(BX - 3, LY - 1, BW + 6, 4, 2); ctx.fill(); ctx.shadowBlur = 0;
+  // 아슬 표시
+  const lb = '아슬 ×' + CONFIG.DANGER_MULT, lbw = tw(lb, 11) + 14;
+  ctx.fillStyle = 'rgba(255,70,100,0.25)'; rr(BX + BW - lbw - 4, zy + 5, lbw, 17, 8.5); ctx.fill();
+  tx(lb, BX + BW - 4 - lbw / 2, zy + 14, { size: 11, col: '#ffc2cc' });
+  if (G.fever > 0) { // 피버: 금빛 테두리
+    const fp = 0.55 + 0.45 * Math.sin(performance.now() / 80);
+    ctx.strokeStyle = 'rgba(255,204,51,' + fp + ')'; ctx.lineWidth = 4; ctx.shadowColor = '#ffb020'; ctx.shadowBlur = 16;
+    rr(BX - 9, BY - 8, BW + 18, LY - BY + 14, 20); ctx.stroke(); ctx.shadowBlur = 0;
+  }
+}
+
+// ---------- HUD ----------
+const HUD_PAUSE = { x: 304, y: 14, w: 42, h: 42 };
+function stageFrac() { return ((G.time + G.timeOffset) % CONFIG.STAGE_SEC) / CONFIG.STAGE_SEC; }
+function drawHud() {
+  // 점수 패널
+  panel(14, 12, 156, 48, 16, '#3d2f86', '#2a1f63');
+  tx('점수', 28, 25, { size: 10, col: UI.dim, align: 'left' });
+  const sc = fmt(G.dispScore); tx(sc, 28, 44, { size: fitSize(sc, 24, 132, true), d: true, align: 'left', col: '#fff' });
+  if (up('shield') > 0) { // 방패: 점수 패널 오른쪽 위 배지(연쇄 표시와 따로, SL-054)
+    ctx.fillStyle = '#2b8fc0'; ctx.beginPath(); ctx.arc(166, 16, 11, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+    drawIcon('shield', 166, 16, 12, '#fff'); if (up('shield') > 1) tx('×' + up('shield'), 180, 18, { size: 11, align: 'left', col: UI.cyan, stroke: '#140d36', lw: 3 });
+  }
+  // 최고
+  drawIcon('crown', 24, 70, 12, UI.gold);
+  const hb = fmt(hiScore); tx(hb, 34, 70, { size: fitSize(hb, 12, 70), col: UI.sub, align: 'left' });
+  // 단계 배지(다음 단계까지 진행 링)
+  const sx = 262, sy = 35;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(sx, sy + 3, 22, 0, Math.PI * 2); ctx.fill();
+  const sg = ctx.createLinearGradient(0, sy - 22, 0, sy + 22); sg.addColorStop(0, '#5a49c9'); sg.addColorStop(1, '#382a8c');
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy, 22, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(sx, sy, 18.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = UI.cyan; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(sx, sy, 18.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * stageFrac()); ctx.stroke(); ctx.lineCap = 'butt';
+  tx(String(G.stage + 1), sx, sy + 1, { size: 18, d: true });
+  tx('단계', sx - 28, sy + 1, { size: 11, col: UI.dim, align: 'right' });
+  // 일시정지 버튼
+  button(HUD_PAUSE, '', 'ghost', 'pause', { size: 18 });
+  // 피버 게이지
+  const gx = 130, gw = 216, gy = 70, fr = G.fever > 0 ? G.fever / (G.feverMax || feverDur()) : G.feverG / 100;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(gx, gy - 4, gw, 9, 4.5); ctx.fill();
+  if (fr > 0) {
+    const fg = ctx.createLinearGradient(gx, 0, gx + gw, 0); fg.addColorStop(0, '#ff5e3a'); fg.addColorStop(1, G.fever > 0 ? '#fff07a' : UI.gold);
+    ctx.fillStyle = fg; rr(gx, gy - 4, Math.max(9, gw * clamp(fr, 0, 1)), 9, 4.5); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; rr(gx + 2, gy - 3, Math.max(5, gw * clamp(fr, 0, 1) - 4), 3, 1.5); ctx.fill();
+  }
+  const fc = G.fever > 0 ? 1 + 0.12 * Math.sin(performance.now() / 70) : 1;
+  ctx.fillStyle = G.fever > 0 ? '#ff7a2b' : '#4a3a9a'; ctx.beginPath(); ctx.arc(gx - 6, gy, 12 * fc, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 1.5; ctx.stroke();
+  drawIcon('flame', gx - 6, gy + 1, 15 * fc, G.fever > 0 || G.feverG >= 60 ? '#fff3b0' : '#ffb35a');
+}
+// HUD 셋째 줄(판 바로 위): 왼쪽 연쇄 · 가운데 상태(피버·멈춤·멈칫) · 오른쪽 콤보, 방패
+function drawBoardBadges() {
+  const y = 80, h = 20;
+  let st = null;
+  if (G.hammer) st = ['hammer', '망치: 없앨 블록 탭', '#c77a00', '#ffcc33']; // 판을 가리지 않게 HUD에(SL-057)
+  else if (G.fever > 0) st = ['flame', '피버 ×' + CONFIG.FEVER_MULT + '  ' + G.fever.toFixed(1), '#ff8a2b', '#ffd23f'];
+  else if (G.freeze > 0) st = ['clock', '멈춤 ' + G.freeze.toFixed(1), '#2b8fc0', '#7fe3ff'];
+  else if (G.stun > 0) st = [null, '멈칫!', '#c0304f', '#ff6b81'];
+  if (st) {
+    const w = tw(st[1], 12) + (st[0] ? 32 : 20), x = CONFIG.W / 2 - w / 2;
+    const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, st[3]); g.addColorStop(1, st[2]);
+    ctx.fillStyle = g; rr(x, y, w, h, h / 2); ctx.fill();
+    if (st[0]) drawIcon(st[0], x + 13, y + h / 2, 12, '#fff');
+    tx(st[1], x + (st[0] ? 23 : 10), y + h / 2 + 0.5, { size: 12, align: 'left', stroke: 'rgba(0,0,0,0.25)', lw: 3 });
+  }
+  if (G.chain >= 1) {
+    const l = '연쇄 ' + G.chain + ' ×' + chainMult().toFixed(1), w = tw(l, 12) + 26, x = 16;
+    ctx.fillStyle = 'rgba(255,204,51,0.95)'; rr(x, y, w, h, h / 2); ctx.fill();
+    drawIcon('link', x + 12, y + h / 2, 11, '#5a3a00');
+    tx(l, x + 21, y + h / 2 + 0.5, { size: 12, align: 'left', col: '#4a2c00' });
+  }
+  if (G.combo >= 2) {
+    const m = comboMult(), l1 = '콤보 ' + G.combo, l2 = '×' + m.toFixed(1);
+    const w = tw(l1, 12) + tw(l2, 13, true) + 24, x = 344 - w;
+    ctx.fillStyle = m > 1 ? 'rgba(255,204,51,0.24)' : 'rgba(255,255,255,0.13)'; rr(x, y, w, h, h / 2); ctx.fill();
+    tx(l1, x + 10, y + h / 2, { size: 12, align: 'left' });
+    tx(l2, x + w - 9, y + h / 2 + 1, { size: 13, d: true, align: 'right', col: m > 1 ? UI.gold : '#fff' });
+    ctx.fillStyle = m > 1 ? UI.gold : '#ffffff'; rr(x + 8, y + h - 3, (w - 16) * clamp(G.comboTimer / comboWindow(), 0, 1), 2, 1); ctx.fill();
+  }
+}
+// 위기 아이템 버튼: 아이콘 + 이름 + 개수 배지
+function drawItems() {
+  ITEMS.forEach((it, k) => {
+    const x = itemBtnX(k), y = ITEM_BTN.y, w = ITEM_BTN.w, h = ITEM_BTN.h, n = G.items[it.k], on = n > 0, act = it.k === 'hammer' && G.hammer;
+    ctx.globalAlpha = on || act ? 1 : 0.55;
+    button({ x, y, w, h }, '', act ? 'gold' : on ? 'purple' : 'ghost', null);
+    drawIcon(it.k, x + 22, y + h / 2 - 1, 18, '#fff');
+    tx(it.name, x + 40, y + h / 2, { size: 14, d: true, align: 'left', stroke: 'rgba(0,0,0,0.2)', lw: 3 });
+    if (!hasTouch) tx(it.key, x + w - 12, y + h - 8, { size: 9, col: 'rgba(255,255,255,0.55)', align: 'right' });
+    ctx.globalAlpha = 1;
+    // 개수 배지
+    ctx.fillStyle = on ? '#ff4d6a' : '#5d587a'; ctx.beginPath(); ctx.arc(x + w - 6, y + 4, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+    tx(String(n), x + w - 6, y + 4.5, { size: 11, w: '800' });
+  });
+}
+
+// ---------- 메인 그리기 ----------
 function render() {
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#15131f'; ctx.fillRect(0, 0, cv.width, cv.height);
+  drawBackdrop();
   const s = VIEW.scale * VIEW.dpr;
   ctx.setTransform(s, 0, 0, s, VIEW.ox * VIEW.dpr, VIEW.oy * VIEW.dpr);
-  ctx.fillStyle = '#1d1a2c'; ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+  if (G.state === 'title') { renderTitle(); renderFade(); renderDebug(); return; }
 
-  if (G.state === 'title') { renderTitle(); renderDebug(); return; }
-
-  const sx = (Math.random() - 0.5) * 2 * G.shake, sy = (Math.random() - 0.5) * 2 * G.shake;
+  const still = DBG.paused && G.state === 'play'; // 정지 중엔 흔들지 않음(SL-047)
+  const sx = still ? 0 : (Math.random() - 0.5) * 2 * G.shake, sy = still ? 0 : (Math.random() - 0.5) * 2 * G.shake;
   lastShake.x = sx; lastShake.y = sy;
   ctx.save(); ctx.translate(sx, sy);
   const BX = CONFIG.BOARD_X, BY = CONFIG.BOARD_Y, C = CONFIG.CELL, BW = C * CONFIG.COLS, LY = lineY();
-
-  // 판 배경
-  ctx.fillStyle = '#25213a'; rr(BX - 6, BY - 6, BW + 12, LY - BY + 12, 12); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 1;
-  for (let c = 1; c < CONFIG.COLS; c++) { ctx.beginPath(); ctx.moveTo(BX + c * C, BY); ctx.lineTo(BX + c * C, LY); ctx.stroke(); }
-  if (G.freeze > 0 && G.fever <= 0) { ctx.fillStyle = 'rgba(150,220,255,0.13)'; rr(BX - 6, BY - 6, BW + 12, LY - BY + 12, 12); ctx.fill(); }
-  if (G.fever > 0) {
-    const fp = 0.55 + 0.45 * Math.sin(performance.now() / 80);
-    ctx.fillStyle = 'rgba(255,216,77,0.07)'; rr(BX - 6, BY - 6, BW + 12, LY - BY + 12, 12); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,216,77,' + fp + ')'; ctx.lineWidth = 4; rr(BX - 8, BY - 8, BW + 16, LY - BY + 16, 14); ctx.stroke();
-  }
-  // 위험 구역
-  const pulse = G.danger ? 0.25 + 0.2 * Math.sin(performance.now() / 90) : 0.08;
-  ctx.fillStyle = 'rgba(255,70,90,' + pulse + ')'; ctx.fillRect(BX - 6, LY - C * CONFIG.DANGER_ROWS, BW + 12, C * CONFIG.DANGER_ROWS);
-  ctx.fillStyle = '#ff4d6a'; ctx.fillRect(BX - 6, LY, BW + 12, 4);
-  text('아슬 ×' + CONFIG.DANGER_MULT, BX + BW - 2, LY - C * CONFIG.DANGER_ROWS + 10, 11, 'rgba(255,180,190,0.7)', 'right');
+  drawBoardFrame();
 
   // 블록
-  ctx.save(); ctx.beginPath(); ctx.rect(BX - 6, BY - 6, BW + 12, LY - BY + 16); ctx.clip();
+  ctx.save(); rr(BX - 3, BY - 3, BW + 6, LY - BY + 8, 13); ctx.clip();
   const hintA = G.state === 'play' ? clamp(1 - (G.time + G.timeOffset) / CONFIG.HINT_FADE_SEC, 0, 1) : 0;
   for (const b of G.blocks) {
     const R = blockRect(b);
     let cx = R.x + R.w / 2, cy = R.y + R.h / 2;
     if (b.bump > 0) { const k = Math.sin((b.bump / 0.25) * Math.PI) * 7; cx += b.bx * k; cy += b.by * k; }
-    const born = b.born > 0 ? 1 - b.born / 0.18 : 1;
-    const sc = 0.6 + 0.4 * born;
-    drawBlock(cx, cy, b.d, (R.w - 6) * sc, (R.h - 6) * sc, 1, b);
+    const born = b.born > 0 ? 1 - b.born / 0.18 : 1, sc = 0.6 + 0.4 * ease(born);
+    if (sc < 1) { ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); drawBlock(0, 0, b.d, R.w - 6, R.h - 6, 1, b); ctx.restore(); }
+    else drawBlock(cx, cy, b.d, R.w - 6, R.h - 6, 1, b);
     const free = (hintA > 0 || (DBG.on && DBG.hitbox)) ? !blockerOf(G.rows, b) : false;
-    if (b.opened > 0 && G.state === 'play') { // 방금 길이 열린 블록: 노란 테두리가 줄어들며 사라짐(= 연쇄 남은 시간)
+    if (b.opened > 0 && G.state === 'play') { // 방금 길이 열린 블록: 금빛 테두리가 줄어들며 사라짐(= 연쇄 남은 시간)
       const k = clamp(b.opened / chainWindow(), 0, 1), pul = 0.6 + 0.4 * Math.sin(performance.now() / 70);
-      ctx.strokeStyle = 'rgba(255,216,77,' + (pul * (0.4 + 0.6 * k)) + ')'; ctx.lineWidth = 2 + 3 * k;
-      rr(cx - R.w / 2 + 1, cy - R.h / 2 + 1, R.w - 2, R.h - 2, 11); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,204,51,' + (0.22 * k) + ')'; ctx.lineWidth = 6 + 4 * k; // 바깥 번짐(그림자 효과 대신 넓은 선, SL-058)
+      rr(cx - R.w / 2 + 1, cy - R.h / 2 + 1, R.w - 2, R.h - 2, 13); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,214,64,' + (pul * (0.45 + 0.55 * k)) + ')'; ctx.lineWidth = 2 + 3 * k;
+      rr(cx - R.w / 2 + 1, cy - R.h / 2 + 1, R.w - 2, R.h - 2, 13); ctx.stroke();
     }
-    if (hintA > 0 && free) { ctx.strokeStyle = 'rgba(255,255,255,' + (0.85 * hintA) + ')'; ctx.lineWidth = 2.5; rr(cx - R.w / 2 + 2, cy - R.h / 2 + 2, R.w - 4, R.h - 4, 10); ctx.stroke(); }
+    if (hintA > 0 && free) { ctx.strokeStyle = 'rgba(255,255,255,' + (0.85 * hintA) + ')'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]); rr(cx - R.w / 2 + 2, cy - R.h / 2 + 2, R.w - 4, R.h - 4, 12); ctx.stroke(); ctx.setLineDash([]); }
     if (DBG.on && DBG.hitbox) { if (G.state === 'play') G.debugRun = true; ctx.strokeStyle = free ? '#4dff88' : '#ff4d4d'; ctx.lineWidth = 1; ctx.strokeRect(R.x, R.y, R.w, R.h); }
   }
   ctx.restore();
 
-  if (G.hammer && G.state === 'play') { ctx.strokeStyle = 'rgba(255,255,255,' + (0.5 + 0.4 * Math.sin(performance.now() / 90)) + ')'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]); rr(BX - 4, BY - 4, BW + 8, LY - BY + 8, 12); ctx.stroke(); ctx.setLineDash([]); }
-  // 키보드 커서
-  if (G.state === 'play' && G.kbUsed && G.rows.length) {
+  if (G.hammer && G.state === 'play') { ctx.strokeStyle = 'rgba(255,204,51,' + (0.6 + 0.4 * Math.sin(performance.now() / 90)) + ')'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]); rr(BX - 6, BY - 5, BW + 12, LY - BY + 9, 16); ctx.stroke(); ctx.setLineDash([]); }
+  if (G.state === 'play' && G.kbUsed && G.rows.length) { // 키보드 커서
     const y = rowY(G.cursor.i);
-    ctx.strokeStyle = G.stun > 0 ? '#888' : '#ffe066'; ctx.lineWidth = 3;
-    rr(BX + G.cursor.c * C + 1, y + 1, C - 2, C - 2, 10); ctx.stroke();
+    ctx.strokeStyle = G.stun > 0 ? '#888' : '#ffffff'; ctx.lineWidth = 3; ctx.shadowColor = '#fff'; ctx.shadowBlur = G.stun > 0 ? 0 : 8;
+    rr(BX + G.cursor.c * C + 1, y + 1, C - 2, C - 2, 12); ctx.stroke(); ctx.shadowBlur = 0;
   }
-  // 날아가는 블록
-  for (const f of G.flying) {
-    f.trail.forEach((p, k) => drawBlock(p.x, p.y, f.d, f.w - 10, f.h - 10, 0.08 * (k + 1), null));
+  for (const f of G.flying) { // 빠져나가는 블록 + 잔상
+    ctx.fillStyle = DIRS[f.d].col; // 잔상은 단순 도형(SL-059)
+    f.trail.forEach((p, k) => { ctx.globalAlpha = 0.08 * (k + 1); rr(p.x - (f.w - 10) / 2, p.y - (f.h - 10) / 2, f.w - 10, f.h - 10, 12); ctx.fill(); }); ctx.globalAlpha = 1;
     drawBlock(f.x, f.y, f.d, f.w - 6, f.h - 6, 1, f.sp ? { [f.sp]: true } : null);
   }
-  for (const p of G.parts) { ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.col; ctx.fillRect(p.x - p.r / 2, p.y - p.r / 2, p.r, p.r); }
+  for (const p of G.parts) { ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.6, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
-  for (const t of G.texts) { ctx.globalAlpha = clamp(t.life / 0.8, 0, 1); text(t.txt, t.x, t.y, t.size, t.col); }
+  for (const t of G.texts) { // 떠오르는 글자: 처음에 살짝 커졌다가 제자리
+    const age = 0.8 - t.life, pop = age < 0.12 ? 1 + 0.35 * (1 - age / 0.12) : 1;
+    ctx.globalAlpha = clamp(t.life / 0.5, 0, 1);
+    tx(t.txt, t.x, t.y, { size: Math.round(t.size * pop), d: true, col: t.col, stroke: 'rgba(30,10,60,0.85)', lw: 4 });
+  }
   ctx.globalAlpha = 1;
   ctx.restore();
 
-  // HUD
-  text(String(G.score), 18, 36, 30, '#fff', 'left');
-  text('최고 ' + hiScore, 18, 66, 13, '#a9a3c9', 'left', '600');
-  text('단계 ' + (G.stage + 1), CONFIG.W - 18, 30, 14, '#7fd8ff', 'right');
-  if (G.combo >= 2) {
-    const m = comboMult();
-    text(G.combo + ' 콤보  ×' + m.toFixed(1), CONFIG.W - 18, 54, 16, m > 1 ? '#ffe066' : '#fff', 'right');
-    ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(CONFIG.W - 118, 70, 100, 4);
-    ctx.fillStyle = '#ffe066'; ctx.fillRect(CONFIG.W - 118, 70, 100 * clamp(G.comboTimer / comboWindow(), 0, 1), 4);
-  }
-  if (G.chain >= 1 && G.state === 'play') text('연쇄 ' + G.chain + '  ×' + chainMult().toFixed(1), CONFIG.W - 18, 88, 13, '#ffd84d', 'right');
-  if (up('shield') > 0) text('방패 ×' + up('shield'), 18, 86, 12, '#9ff', 'left', '600');
-  // 피버 게이지(판 바로 위)
-  { const gx = CONFIG.BOARD_X, gw = CONFIG.CELL * CONFIG.COLS, gy = 95;
-    ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(gx, gy, gw, 4);
-    const fr = G.fever > 0 ? G.fever / (G.feverMax || feverDur()) : G.feverG / 100;
-    ctx.fillStyle = G.fever > 0 ? '#ffd84d' : '#d9a92a'; ctx.fillRect(gx, gy, gw * clamp(fr, 0, 1), 4); }
+  drawHud();
   if (G.state === 'play') {
-    if (G.hammer) { ctx.fillStyle = 'rgba(20,16,36,0.85)'; rr(CONFIG.W / 2 - 128, lineY() - 32, 256, 24, 12); ctx.fill(); text('망치: 없앨 블록을 탭 · 다시 누르면 취소', CONFIG.W / 2, lineY() - 20, 12, '#fff', 'center', '600'); }
-    if (G.fever > 0) text('피버 ×' + CONFIG.FEVER_MULT + '  ' + G.fever.toFixed(1), CONFIG.W / 2, 82, 15, '#ffd84d');
-    else if (G.freeze > 0) text('멈춤 ' + G.freeze.toFixed(1), CONFIG.W / 2, 82, 14, '#bfefff');
-    else if (G.stun > 0) text('멈칫…', CONFIG.W / 2, 82, 14, '#ff8a8a');
+    drawBoardBadges();
+    if (G.time < 8 && !G.cardPick) {
+      const a = clamp((8 - G.time) / 1.5, 0, 1), l = '길이 열린 화살표를 탭 · 금빛이면 이어서!', w = tw(l, 12) + 24, y = LY - C * 2 - 30;
+      ctx.globalAlpha = a; ctx.fillStyle = 'rgba(20,12,50,0.8)'; rr(CONFIG.W / 2 - w / 2, y, w, 26, 13); ctx.fill(); tx(l, CONFIG.W / 2, y + 13, { size: 12, col: UI.sub }); ctx.globalAlpha = 1;
+    }
+    drawItems();
   }
-  if (G.state === 'play' && G.time < 8 && !G.cardPick) text('바깥까지 길이 열린 화살표를 탭 · 노랗게 빛나면 이어서', CONFIG.W / 2, lineY() - CONFIG.CELL * 2 - 18, 12, '#a9a3c9', 'center', '600');
-  // 위기 아이템 버튼
-  if (G.state === 'play') ITEMS.forEach((it, k) => {
-    const x = itemBtnX(k), y = ITEM_BTN.y, n = G.items[it.k], on = n > 0, act = it.k === 'hammer' && G.hammer;
-    ctx.fillStyle = act ? '#4a4270' : on ? '#2d2846' : '#211e33'; rr(x, y, ITEM_BTN.w, ITEM_BTN.h, 10); ctx.fill();
-    ctx.strokeStyle = act ? '#ffffff' : on ? '#7fd8ff' : 'rgba(255,255,255,0.08)'; ctx.lineWidth = act ? 2.5 : 1.5; rr(x, y, ITEM_BTN.w, ITEM_BTN.h, 10); ctx.stroke();
-    text(it.name + ' ' + n, x + ITEM_BTN.w / 2 + 6, y + ITEM_BTN.h / 2, 14, on ? '#fff' : '#5d587a');
-    text(it.key, x + 12, y + ITEM_BTN.h / 2, 10, on ? '#7fd8ff' : '#4a4566', 'center', '600');
-  });
-
-  if (G.cardPick && G.state === 'play') {
-    const cp = G.cardPick, ready = cp.t >= CONFIG.CARD_LOCK;
-    ctx.fillStyle = 'rgba(10,8,20,0.82)'; ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
-    text('강화 카드 고르기', CONFIG.W / 2, 128, 22, '#ffd84d');
-    cp.opts.forEach((c, k) => {
-      const R = cardRect(k), lv = up(c.id);
-      ctx.fillStyle = '#2d2846'; rr(R.x, R.y, R.w, R.h, 14); ctx.fill();
-      ctx.strokeStyle = ready ? '#ffd84d' : '#5d587a'; ctx.lineWidth = 2; rr(R.x, R.y, R.w, R.h, 14); ctx.stroke();
-      text(String(k + 1), R.x + 22, R.y + R.h / 2, 20, ready ? '#ffd84d' : '#5d587a');
-      text(c.name, R.x + 44, R.y + 32, 18, '#fff', 'left');
-      text(c.id === 'cash' ? '즉시 ' + 300 * (G.stage + 1) + '점' : c.desc, R.x + 44, R.y + 62, 12, '#d7d2ef', 'left', '600');
-      if (c.max < 99) text('Lv ' + lv + '→' + (lv + 1), R.x + R.w - 14, R.y + 32, 12, '#a9a3c9', 'right', '600');
-    });
-    text('카드를 탭하거나 1·2·3 · 고르는 동안 멈춤', CONFIG.W / 2, 500, 13, '#a9a3c9', 'center', '600');
-  }
-  if (DBG.paused && G.state === 'play') {
-    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
-    text('일시정지', CONFIG.W / 2, CONFIG.H / 2 - 10, 28, '#fff');
-    text('P 또는 화면 탭으로 계속', CONFIG.W / 2, CONFIG.H / 2 + 24, 13, '#ccc', 'center', '600');
-  }
+  if (G.cardPick && G.state === 'play') { renderCards(); button(HUD_PAUSE, '', 'ghost', 'pause', { size: 18 }); } // 카드 위에도 일시정지 버튼이 보이게
+  if (DBG.paused && G.state === 'play') renderPause();
   if (G.state === 'over') renderOver();
+  renderFade();
   renderDebug();
 }
+function renderFade() { if (uiFade > 0) { ctx.fillStyle = 'rgba(20,13,54,' + clamp(uiFade, 0, 1) + ')'; ctx.fillRect(-VIEW.ox / VIEW.scale, -VIEW.oy / VIEW.scale, CONFIG.W + 2 * VIEW.ox / VIEW.scale, CONFIG.H + 2 * VIEW.oy / VIEW.scale); } }
+function dimAll(a) { ctx.fillStyle = 'rgba(10,6,30,' + a + ')'; ctx.fillRect(-VIEW.ox / VIEW.scale - 2, -VIEW.oy / VIEW.scale - 2, CONFIG.W + 2 * VIEW.ox / VIEW.scale + 4, CONFIG.H + 2 * VIEW.oy / VIEW.scale + 4); }
 
-function renderTitle() {
-  const t = performance.now() / 1000;
-  const demo = [['R', 40, 40], ['U', 40, 84], ['L', 84, 40], ['D', 84, 84], ['R', 40, 40]];
-  let x = 26;
-  demo.forEach((dm, k) => { drawBlock(x + dm[1] / 2, 175 + Math.sin(t * 2 + k) * 6, dm[0], dm[1], dm[2], 0.9, null); x += dm[1] + 8; });
-  text('쏙', CONFIG.W / 2, 268, 64, '#fff');
-  text('SLIDE', CONFIG.W / 2, 323, 26, '#ffe066');
-  text('바깥까지 길이 열린 화살표를 탭하면 쏙 빠집니다', CONFIG.W / 2, 380, 13, '#d7d2ef', 'center', '600');
-  text('노랗게 빛나는 블록을 이어 빼면 연쇄 · 게이지가 차면 피버', CONFIG.W / 2, 402, 13, '#ffd84d', 'center', '600');
-  text('폭탄은 펑 · 얼음은 멈춤 · 황금은 ×5 · 아이템 Q W E', CONFIG.W / 2, 424, 13, '#d7d2ef', 'center', '600');
-  text('막힌 걸 누르면 멈칫 · 빨간 선에 닿으면 끝', CONFIG.W / 2, 446, 13, '#ff8a9a', 'center', '600');
-  text('최고 ' + hiScore, CONFIG.W / 2, 484, 15, '#a9a3c9');
-  const a = 0.5 + 0.5 * Math.sin(t * 4);
-  ctx.globalAlpha = 0.4 + 0.6 * a; text('탭하거나 Space로 시작', CONFIG.W / 2, 525, 17, '#fff'); ctx.globalAlpha = 1;
-  text('PC: 방향키로 고르고 Space · 마우스 클릭도 됨', CONFIG.W / 2, 590, 11, '#7d779d', 'center', '500');
+// ---------- 강화 카드 ----------
+const CARD_ICON = { combo: ['bolt', '#ffcc33'], chain: ['link', '#ffd84d'], slow: ['turtle', '#6ad1ff'], bomb: ['bomb', '#ff7a3c'], gold: ['star', '#ffc400'], fever: ['flame', '#ff5e3a'], calm: ['feather', '#8be38b'], shield: ['shield', '#6ad1ff'], clear: ['sparkle', '#7fffd4'], item: ['box', '#b48cff'], cash: ['coin', '#ffcc33'], charge: ['flame', '#ff9f1c'] };
+function renderCards() {
+  const cp = G.cardPick, ready = cp.t >= CONFIG.CARD_LOCK;
+  dimAll(0.8);
+  ribbon(CONFIG.W / 2, 116, 210, '강화 카드', '#ffd84d', '#f09000');
+  tx((G.stage + 1) + '단계 돌파! 하나를 고르세요', CONFIG.W / 2, 150, { size: 13, col: UI.sub });
+  cp.opts.forEach((c, k) => {
+    const R = cardRect(k), lv = up(c.id), ic = CARD_ICON[c.id] || ['star', '#fff'];
+    const e = ease((cp.t - k * 0.06) / 0.28), off = (1 - e) * (k % 2 ? -1 : 1) * 380;
+    ctx.save(); ctx.translate(off, 0); ctx.globalAlpha = 0.3 + 0.7 * e;
+    panel(R.x, R.y, R.w, R.h, 18, '#3f3190', '#2a1f66', ready ? rgba(ic[1], 0.9) : 'rgba(255,255,255,0.14)');
+    ctx.fillStyle = rgba(ic[1], 0.18); ctx.beginPath(); ctx.arc(R.x + 46, R.y + R.h / 2, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ic[1]; ctx.beginPath(); ctx.arc(R.x + 46, R.y + R.h / 2, 23, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.beginPath(); ctx.ellipse(R.x + 46, R.y + R.h / 2 - 10, 15, 7, 0, 0, Math.PI * 2); ctx.fill();
+    drawIcon(ic[0], R.x + 46, R.y + R.h / 2 + 1, 24, '#2a1450');
+    tx(c.name, R.x + 86, R.y + 34, { size: 19, d: true, align: 'left' });
+    tx(c.id === 'cash' ? '즉시 ' + fmt(300 * (G.stage + 1)) + '점' : c.desc, R.x + 86, R.y + 62, { size: 12, col: UI.sub, align: 'left', w: '600' });
+    if (c.max < 99) for (let i = 0; i < c.max; i++) { // 레벨 점
+      const px = R.x + R.w - 18 - (c.max - 1 - i) * 13, py = R.y + 24;
+      ctx.fillStyle = i < lv ? ic[1] : i === lv ? '#ffffff' : 'rgba(255,255,255,0.18)';
+      ctx.beginPath(); ctx.arc(px, py, i === lv ? 5 : 4, 0, Math.PI * 2); ctx.fill();
+    }
+    if (!hasTouch) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; rr(R.x + 10, R.y + 8, 18, 18, 6); ctx.fill(); tx(String(k + 1), R.x + 19, R.y + 17.5, { size: 11, col: ready ? '#fff' : UI.dim }); }
+    ctx.restore();
+  });
+  tx(ready ? (hasTouch ? '카드를 탭하세요' : '카드를 클릭하거나 1 · 2 · 3') : '…', CONFIG.W / 2, 512, { size: 13, col: ready ? UI.sub : UI.dim });
 }
 
+// ---------- 일시정지 메뉴 ----------
+function pauseButtons() {
+  return [
+    { id: 'resume', x: 70, y: 254, w: 220, h: 54, label: '계속하기', kind: 'green', icon: 'play' },
+    { id: 'restart', x: 70, y: 322, w: 220, h: 46, label: '다시 시작', kind: 'purple', icon: 'retry' },
+    { id: 'home', x: 70, y: 380, w: 220, h: 46, label: '처음으로', kind: 'purple', icon: 'home' },
+    { id: 'sound', x: 70, y: 438, w: 220, h: 40, label: muted ? '소리 꺼짐' : '소리 켜짐', kind: 'ghost', icon: muted ? 'mute' : 'sound' }
+  ];
+}
+function renderPause() {
+  dimAll(0.7);
+  panel(40, 170, 280, 330, 26);
+  ribbon(CONFIG.W / 2, 172, 190, '일시정지', '#8a74ff', '#5b45d6');
+  tx('점수 ' + fmt(G.score) + ' · ' + (G.stage + 1) + '단계', CONFIG.W / 2, 222, { size: 13, col: UI.sub });
+  for (const b of pauseButtons()) button(b, b.label, b.kind, b.icon, { pulse: b.id === 'resume', size: b.h > 50 ? 22 : 18 });
+}
+
+// ---------- 타이틀 ----------
+let showHelp = false;
+function titleButtons() {
+  return [
+    { id: 'start', x: 60, y: 404, w: 240, h: 66, label: '게임 시작', kind: 'green', icon: 'play' },
+    { id: 'help', x: 60, y: 488, w: 114, h: 44, label: '방법', kind: 'purple', icon: 'help' },
+    { id: 'sound', x: 186, y: 488, w: 114, h: 44, label: muted ? '꺼짐' : '소리', kind: 'purple', icon: muted ? 'mute' : 'sound' }
+  ];
+}
+const HELP_CLOSE = { x: 90, y: 520, w: 180, h: 46 };
+function renderTitle() {
+  const t = performance.now() / 1000;
+  drawDecor(t, 0.22);
+  // 로고
+  const bob = Math.sin(t * 2.2) * 4;
+  ctx.save(); ctx.translate(CONFIG.W / 2, 196 + bob); ctx.rotate(-0.04);
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowOffsetY = 8; ctx.shadowBlur = 0;
+  tx('쏙', 0, 0, { size: 128, d: true, col: '#ffffff', stroke: '#2a1670', lw: 16 });
+  ctx.shadowOffsetY = 0;
+  const lg = ctx.createLinearGradient(0, -60, 0, 60); lg.addColorStop(0, '#ffffff'); lg.addColorStop(1, '#ffd9f0');
+  tx('쏙', 0, 0, { size: 128, d: true, col: lg });
+  ctx.restore();
+  // 화살표 장식(로고 옆으로 빠져나가는 블록)
+  const sl = (t * 0.9) % 1;
+  drawBlock(262 + sl * 70, 168, 'R', 40, 40, 1 - sl, null);
+  ribbon(CONFIG.W / 2, 292, 170, 'SLIDE', '#ffd84d', '#f08a00');
+  tx('길이 열린 블록을 쏙쏙 빼내는 퍼즐', CONFIG.W / 2, 334, { size: 14, col: UI.sub });
+  // 최고 기록
+  const bl = fmt(hiScore), bw = tw(bl, 16, true) + 46;
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'; rr(CONFIG.W / 2 - bw / 2, 352, bw, 30, 15); ctx.fill();
+  drawIcon('crown', CONFIG.W / 2 - bw / 2 + 18, 367, 15, UI.gold);
+  tx(bl, CONFIG.W / 2 + 10, 368, { size: 16, d: true, col: '#fff' });
+  for (const b of titleButtons()) button(b, b.label, b.kind, b.icon, { pulse: b.id === 'start', size: b.id === 'start' ? 26 : 17 });
+  if (!hasTouch) tx('Space 시작 · 방향키+Space로 고르기 · Q W E 아이템 · P 일시정지', CONFIG.W / 2, 610, { size: 10, col: UI.dim, w: '600' });
+  if (showHelp) renderHelp();
+}
+function renderHelp() {
+  dimAll(0.75);
+  panel(18, 96, 324, 486, 26);
+  ribbon(CONFIG.W / 2, 98, 190, '게임 방법', '#8a74ff', '#5b45d6');
+  const rows = [
+    ['길이 열린 블록을 탭', '화살표 쪽에 다른 블록이 없으면 쏙 빠져요', 0],
+    ['금빛이면 이어서!', '방금 길이 열린 블록을 바로 빼면 연쇄 최대 ×3', 1],
+    ['게이지가 차면 피버', '6초 동안 판이 멈추고 점수 ×2', 2],
+    ['특수 블록', '폭탄은 주변까지 · 얼음은 잠시 멈춤 · 황금은 ×5', 3],
+    ['빨간 선에 닿으면 끝', '막힌 블록을 누르면 멈칫! 위기엔 아이템', 4]
+  ];
+  rows.forEach(([h, d, k]) => {
+    const y = 138 + k * 74, ix = 62, iy = y + 26;
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; rr(32, y, 296, 64, 14); ctx.fill();
+    if (k === 0) { drawBlock(ix - 8, iy, 'R', 30, 30, 1, null); ctx.fillStyle = 'rgba(255,255,255,0.4)'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(ix + 14 + i * 7, iy, 2, 0, Math.PI * 2); ctx.fill(); } }
+    if (k === 1) { drawBlock(ix, iy, 'U', 32, 32, 1, null); ctx.strokeStyle = '#ffd640'; ctx.lineWidth = 3; ctx.shadowColor = '#ffcc33'; ctx.shadowBlur = 8; rr(ix - 18, iy - 18, 36, 36, 11); ctx.stroke(); ctx.shadowBlur = 0; }
+    if (k === 2) { ctx.fillStyle = '#ff7a2b'; ctx.beginPath(); ctx.arc(ix, iy, 17, 0, Math.PI * 2); ctx.fill(); drawIcon('flame', ix, iy + 1, 22, '#fff3b0'); }
+    if (k === 3) { drawBlock(ix - 12, iy + 4, 'L', 22, 22, 1, { bomb: true }); drawBlock(ix + 4, iy - 8, 'D', 22, 22, 1, { ice: true }); drawBlock(ix + 14, iy + 8, 'R', 22, 22, 1, { gold: true }); }
+    if (k === 4) { ctx.fillStyle = '#ff4d6a'; rr(ix - 18, iy + 6, 36, 4, 2); ctx.fill(); drawBlock(ix, iy - 8, 'D', 26, 26, 1, null); }
+    tx(h, 96, y + 22, { size: 16, d: true, align: 'left' });
+    tx(d, 96, y + 44, { size: 11, col: UI.sub, align: 'left', w: '600' });
+  });
+  button(HELP_CLOSE, '알겠어요', 'green', null, { size: 19 });
+}
+
+// ---------- 게임 오버 ----------
+function overButtons() {
+  const a = clamp((G.overTimer - CONFIG.RESTART_DELAY) / OVER_BTN_FADE, 0, 1);
+  return [
+    { id: 'retry', x: 56, y: 470, w: 248, h: 56, label: '다시 하기', kind: 'green', icon: 'retry', a },
+    { id: 'home', x: 56, y: 536, w: 248, h: 42, label: '처음으로', kind: 'purple', icon: 'home', a }
+  ];
+}
 function renderOver() {
-  ctx.fillStyle = 'rgba(10,8,20,0.72)'; ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
-  text('게임 오버', CONFIG.W / 2, 200, 30, '#ff6b81');
-  text(String(G.score), CONFIG.W / 2, 262, 48, '#fff');
-  if (G.newBest) text('새 최고 기록!', CONFIG.W / 2, 305, 17, '#ffe066');
-  else text('최고 ' + hiScore + (G.debugRun ? '  (디버그 판: 기록 제외)' : ''), CONFIG.W / 2, 305, 14, '#a9a3c9', 'center', '600');
-  text('버틴 시간 ' + G.time.toFixed(1) + '초 · 단계 ' + (G.stage + 1), CONFIG.W / 2, 345, 14, '#d7d2ef', 'center', '600');
-  text('뺀 블록 ' + G.pops + '(큰 블록 ' + G.bigPops + ') · 최대 콤보 ' + G.maxCombo + ' · 막힘 ' + G.bumps, CONFIG.W / 2, 368, 13, '#a9a3c9', 'center', '600');
-  text('최대 연쇄 ' + G.maxChain + ' · 폭탄 ' + G.bombs + '(휘말림 ' + G.blasted + ') · 올 클리어 ' + G.allClears, CONFIG.W / 2, 390, 13, '#a9a3c9', 'center', '600');
-  text('피버 ' + G.fevers + ' · 황금 ' + G.golds + ' · 얼음 ' + G.ices + ' · 아이템 ' + G.itemsUsed + ' · 방패 ' + G.shieldsUsed, CONFIG.W / 2, 412, 13, '#a9a3c9', 'center', '600');
-  if (G.cards.length) { // 같은 카드는 묶어서 ×n, 길면 두 줄로
+  const t = G.overTimer, e = ease(t / 0.35);
+  dimAll(0.72 * e);
+  ctx.save(); ctx.translate(0, (1 - e) * 40); ctx.globalAlpha = e;
+  panel(24, 104, 312, 484, 28);
+  ribbon(CONFIG.W / 2, 106, 200, '게임 오버', '#ff6b81', '#d6304f');
+  tx('점수', CONFIG.W / 2, 152, { size: 12, col: UI.dim });
+  const os = fmt(G.overShown); tx(os, CONFIG.W / 2, 190, { size: fitSize(fmt(G.score), 46, 270, true), d: true, stroke: '#2a1670', lw: 6 });
+  if (G.newBest) {
+    const sc = 1 + 0.06 * Math.sin(t * 6);
+    ctx.save(); ctx.translate(CONFIG.W / 2, 234); ctx.scale(sc, sc);
+    const g = ctx.createLinearGradient(0, -14, 0, 14); g.addColorStop(0, '#fff07a'); g.addColorStop(1, '#ff9f1c');
+    ctx.fillStyle = g; rr(-78, -14, 156, 28, 14); ctx.fill();
+    drawIcon('crown', -56, 0, 15, '#7a3d00'); tx('새 최고 기록!', 8, 1, { size: 15, d: true, col: '#5a2a00' });
+    ctx.restore();
+  } else {
+    const bl = '최고 ' + fmt(hiScore), bsz = fitSize(bl, 14, 240), bw = tw(bl, bsz) + 20; // 아이콘+글자 전체 폭으로 가운데(SL-052)
+    drawIcon('crown', CONFIG.W / 2 - bw / 2 + 7, 234, 13, UI.gold);
+    tx(bl, CONFIG.W / 2 - bw / 2 + 20, 234, { size: bsz, col: UI.sub, align: 'left' });
+    if (G.debugRun) tx('디버그 판: 기록 제외', CONFIG.W / 2, 254, { size: 11, col: UI.dim });
+  }
+  const stats = [
+    ['clock', '버틴 시간', G.time.toFixed(1) + '초'], ['star', '단계', String(G.stage + 1)], ['bolt', '최대 콤보', String(G.maxCombo)],
+    ['link', '최대 연쇄', String(G.maxChain)], ['flame', '피버', G.fevers + '회'], ['box', '뺀 블록', String(G.pops)]
+  ];
+  stats.forEach(([ic, l, v], k) => {
+    const cx = 44 + (k % 3) * 94, cy = 270 + Math.floor(k / 3) * 70;
+    ctx.fillStyle = 'rgba(0,0,0,0.24)'; rr(cx, cy, 86, 60, 14); ctx.fill();
+    drawIcon(ic, cx + 16, cy + 17, 13, UI.cyan);
+    tx(l, cx + 28, cy + 17, { size: 10, col: UI.dim, align: 'left' });
+    tx(v, cx + 43, cy + 41, { size: 20, d: true });
+  });
+  if (G.cards.length) { // 고른 카드 아이콘 줄(같은 카드는 ×n)
     const cnt = {}; for (const n of G.cards) cnt[n] = (cnt[n] || 0) + 1;
-    const parts = Object.keys(cnt).map(n => cnt[n] > 1 ? n + '×' + cnt[n] : n), lines = [''];
-    for (const pt of parts) { const cur = lines[lines.length - 1]; if ((cur + pt).length > 26 && cur) lines.push(pt); else lines[lines.length - 1] = cur ? cur + ', ' + pt : pt; }
-    lines.slice(0, 2).forEach((l, k) => text((k === 0 ? '카드: ' : '') + l + (k === 1 && lines.length > 2 ? ' …' : ''), CONFIG.W / 2, 434 + k * 16, 11, '#7d779d', 'center', '600'));
+    const ids = Object.keys(cnt).slice(0, 12), rows2 = ids.length > 6; // 카드 12종까지 두 줄(SL-055)
+    ids.forEach((n, k) => {
+      const row = rows2 ? Math.floor(k / 6) : 0, inRow = rows2 ? (row === 0 ? 6 : ids.length - 6) : ids.length, col = rows2 ? k % 6 : k;
+      const c = CARDS.find(cc => cc.name === n), ic = CARD_ICON[c ? c.id : ''] || ['star', '#fff'], x = CONFIG.W / 2 - inRow * 17 + 17 + col * 34, y = rows2 ? 416 + row * 30 : 428;
+      ctx.fillStyle = ic[1]; ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
+      drawIcon(ic[0], x, y + 1, 15, '#2a1450');
+      if (cnt[n] > 1) tx('×' + cnt[n], x + 10, y + 11, { size: 10, stroke: '#2a1670', lw: 3 });
+    });
   }
-  if (G.overTimer >= CONFIG.RESTART_DELAY) {
-    const a = 0.5 + 0.5 * Math.sin(performance.now() / 160);
-    ctx.globalAlpha = 0.4 + 0.6 * a; text('탭하거나 Space로 다시', CONFIG.W / 2, 486, 17, '#fff'); ctx.globalAlpha = 1;
-  }
+  ctx.restore();
+  for (const b of overButtons()) if (b.a > 0) button(b, b.label, b.kind, b.icon, { alpha: b.a, pulse: b.id === 'retry', size: b.h > 50 ? 22 : 17 });
 }
 
 function renderDebug() {
   if (!DBG.on) return;
-  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, CONFIG.H - 172, CONFIG.W, 172);
+  const py = CONFIG.H - 212; // 아이템 버튼 줄(y 600~)은 가리지 않음(SL-046)
+  ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(0, py, CONFIG.W, 172);
   let cells = 0; if (G.blocks) for (const b of G.blocks) cells += b.w * b.h;
   const p = stageParams(G.stage || 0);
   const sw = p.sizeW.map(v => v.toFixed(0)).join('/');
@@ -992,8 +1399,8 @@ function renderDebug() {
     '[ ]단계 [R]2줄 [X]폭탄 [V]얼음 [G]황금 [F]피버 [K]카드 [T]아이템',
     '피버 ' + (G.feverG || 0).toFixed(0) + '% ' + (G.fever > 0 ? '(' + G.fever.toFixed(1) + 's)' : '') + ' 멈춤 ' + (G.freeze || 0).toFixed(1) + ' 연쇄 ' + (G.chain || 0) + ' 아이템까지 ' + (CONFIG.ITEM_EVERY_POPS - (G.itemPops || 0)) + ' [D]닫기'
   ];
-  lines.forEach((l, k) => text(l, 8, CONFIG.H - 160 + k * 22, 11, '#9f9', 'left', '500'));
-  text('디버그 닫기', CONFIG.W / 2, 12, 11, '#9f9');
+  lines.forEach((l, k) => tx(l, 8, py + 12 + k * 22, { size: 11, col: '#9f9', align: 'left', w: '500' }));
+  tx('디버그 닫기', CONFIG.W / 2, 12, { size: 11, col: '#9f9' });
 }
 
 // ===================== 루프 =====================
@@ -1003,6 +1410,7 @@ function frame(now) {
   let dt = (now - lastT) / 1000; lastT = now;
   if (dt > 0.25) dt = 0.25; if (dt < 0) dt = 0;
   fpsAcc += dt; fpsN++; if (fpsAcc >= 0.5) { DBG.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  if (uiFade > 0) uiFade = Math.max(0, uiFade - dt * 3);
   const paused = DBG.paused && G.state === 'play';
   if (!paused) acc += dt * DBG.timeScale;
   else if (DBG.step) { acc += STEP; DBG.step = false; }
@@ -1014,6 +1422,7 @@ function frame(now) {
 }
 
 G = freshState('title');
+try { document.fonts && document.fonts.load('40px "Jua"').catch(() => { }); } catch (e) { }
 window.__G = () => G; window.__DBG = DBG; window.__CONFIG = CONFIG; window.__tap = tapCell; window.__start = startGame;
 window.__check = () => { // QA용: 칸-블록 일관성 검사
   const errs = [];
