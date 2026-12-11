@@ -16,7 +16,7 @@ canvas{display:block;position:absolute;left:0;top:0;touch-action:none}
 <body>
 <canvas id="c"></canvas>
 <script>
-/* 쏙 SLIDE — 데일리 케쥬얼 2026-12-09 — v0.5.1
+/* 쏙 SLIDE — 데일리 케쥬얼 2026-12-09 — v0.5.3
  * v0.1 — 첫 프로토타입: 막히지 않은 화살표 타일을 탭해 빼내기, 위에서 내려오는 줄, 콤보 배율, 바닥선 근처 '아슬' ×2, 빈 판 가속, 디버그 패널·자동 봇
  * v0.2 — 크기가 다른 블록(1×1, 가로 2×1, 세로 1×2, 2×2). 줄은 2줄 묶음으로 생성, 점수는 칸 수 × 10, 큰 블록은 흔들림·소리 강화
  * v0.2.1 — ChatGPT QA 반영: 막힘 하강 직후 바닥선 판정(히트스톱 중 살아나기 차단), 바닥선에 닿으면(=0) 끝, 흔들림만큼 탭 좌표 보정,
@@ -37,6 +37,11 @@ canvas{display:block;position:absolute;left:0;top:0;touch-action:none}
  * v0.5.1 — ChatGPT UI QA 반영: 게임오버 재시작을 키보드·터치 같은 조건으로, 카드 화면 위에 일시정지 버튼, 전환 중 판 입력 막기,
  *          디버그 패널이 아이템 버튼을 가리지 않게, 정지 중 흔들림 멈춤, 모든 정지 경로에서 망치 해제, 긴 점수·최고 기록 글자 맞춤,
  *          방패 표시 분리, 카드 아이콘 12종 두 줄, 망치 안내를 HUD로, 블록·배경을 미리 그려 두고 재사용(성능), 잔상은 단순 도형
+ * v0.5.2 — 아슬 보너스 강조: 위험 구역 블록을 빼면 블록 위에 큰 금색 '아슬 ×2!'(더 크게 튀어나오고 1초 유지) + 점수도 금색·크게 + 금빛 파티클.
+ *          떠오르는 글자가 화면 밖으로 잘리지 않게 가로 위치를 안쪽으로 맞춤
+ *          (ChatGPT QA SL-061~070 반영: 글자 폭을 재서 화면 안으로, 아슬 글자는 하나만(연속이면 갱신), 점수와 간격 넓힘, 피버·올 클리어 위치 분리, 아래 여백, 파티클 많으면 금빛 생략)
+ * v0.5.3 — 위험 구역 라벨 '아슬 ×2' → '점수 ×2 구역', 판마다 처음 빨간 구역에 블록이 들어오면 '빨간 구역의 블록을 빼면 점수 2배!' 안내(아슬 보너스 3번 받으면 더 안 띄움), 게임 방법에 6번째 줄 추가 (SL-067·068)
+ *          (ChatGPT QA SL-071~077 반영: 라벨·안내를 블록 위·보상 글자 아래로 옮기고 판과 함께 흔들림, 블록과 겹치면 라벨 옅게, 3번째 아슬이면 안내 바로 닫음, 안내 위치 고정)
  */
 'use strict';
 
@@ -64,6 +69,7 @@ const CONFIG = {
   COMBO_WINDOW: 1.6,              // 이 시간 안에 다음 블록을 빼야 콤보 유지(초)
   COMBO_STEP: 5, MULT_STEP: 0.5, MULT_MAX: 4,             // 콤보 5마다 배율 +0.5, 최대 ×4
   DANGER_ROWS: 2, DANGER_MULT: 2, // 블록 바닥이 바닥선 2줄 안이면 점수 ×2
+  DANGER_TIP_SEC: 3.5, DANGER_TIP_UNTIL: 3, // 위험 구역 첫 진입 안내 표시 시간, 아슬 보너스를 이만큼 받으면 더 안 띄움
   HINT_FADE_SEC: 20,              // 빠질 수 있는 블록 테두리 힌트가 사라지는 시간
   SHAKE_BUMP: 5, SHAKE_BIG_POP: 4, SHAKE_DIE: 14, SHAKE_DECAY: 40,
   HITSTOP_BUMP: 0.06, HITSTOP_BIG_POP: 0.04, HITSTOP_DIE: 0.25,
@@ -106,6 +112,7 @@ const fixedSeed = params.has('seed') ? (parseInt(params.get('seed'), 10) >>> 0) 
 
 function loadHi() { try { const v = parseInt(localStorage.getItem(CONFIG.HISCORE_KEY) || '0', 10); return isFinite(v) ? v : 0; } catch (e) { return 0; } }
 function saveHi(v) { try { localStorage.setItem(CONFIG.HISCORE_KEY, String(v)); } catch (e) { } }
+let dangerSeen = (() => { try { const v = parseInt(localStorage.getItem('sslide_danger') || '0', 10); return isFinite(v) ? v : 0; } catch (e) { return 0; } })(); // 지금까지 받은 아슬 보너스 수(안내 표시용)
 
 // ===================== 오디오 =====================
 let AC = null;
@@ -189,7 +196,7 @@ function freshState(state) {
     chain: 0, maxChain: 0, chainPops: 0, bombs: 0, blasted: 0, allClears: 0,
     feverG: 0, fever: 0, feverMax: 0, fevers: 0, freeze: 0, golds: 0, ices: 0,
     up: { combo: 0, chain: 0, slow: 0, bomb: 0, gold: 0, fever: 0, calm: 0, shield: 0, clear: 0 }, cards: [], cardPick: null,
-    items: { hammer: 0, stop: 0, sweep: 0 }, itemPops: 0, itemsUsed: 0, hammer: false, shieldsUsed: 0
+    items: { hammer: 0, stop: 0, sweep: 0 }, dangerTip: 0, dangerTipDone: false, dangerTipUp: 0, itemPops: 0, itemsUsed: 0, hammer: false, shieldsUsed: 0
   };
 }
 
@@ -346,7 +353,7 @@ function gameOver(cause) {
   if (!G.debugRun && G.score > hiScore) { hiScore = G.score; saveHi(hiScore); G.newBest = true; }
   SFX.over();
   for (const b of G.blocks) { const R = blockRect(b); burst(R.x + R.w / 2, R.y + R.h / 2, DIRS[b.d].col, 3 + b.w * b.h, 220); }
-  const log = { game: '쏙 SLIDE v0.5.1', survival: +G.time.toFixed(2), score: G.score, cause, seed: G.seed, stage: G.stage, pops: G.pops, bigPops: G.bigPops, cells: G.cellsPopped, bumps: G.bumps, maxCombo: G.maxCombo, chainPops: G.chainPops, maxChain: G.maxChain, bombs: G.bombs, blasted: G.blasted, allClears: G.allClears, fevers: G.fevers, golds: G.golds, ices: G.ices, itemsUsed: G.itemsUsed, shieldsUsed: G.shieldsUsed, cards: G.cards.slice(), debugRun: G.debugRun };
+  const log = { game: '쏙 SLIDE v0.5.3', survival: +G.time.toFixed(2), score: G.score, cause, seed: G.seed, stage: G.stage, pops: G.pops, bigPops: G.bigPops, cells: G.cellsPopped, bumps: G.bumps, maxCombo: G.maxCombo, chainPops: G.chainPops, maxChain: G.maxChain, bombs: G.bombs, blasted: G.blasted, allClears: G.allClears, fevers: G.fevers, golds: G.golds, ices: G.ices, itemsUsed: G.itemsUsed, shieldsUsed: G.shieldsUsed, cards: G.cards.slice(), debugRun: G.debugRun };
   console.log('[SLIDE] 판 종료', JSON.stringify(log));
   window.__lastRun = log;
 }
@@ -359,7 +366,14 @@ function burst(x, y, col, n, spd) {
     G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + Math.random() * 0.3, max: 0.8, col, r: 2 + Math.random() * 3 });
   }
 }
-function popText(x, y, txt, col, size) { G.texts.push({ x, y, txt, col, size: size || 16, life: 0.8 }); }
+// 떠오르는 글자. big이면 더 크게 튀어나오고 오래 머묾. 긴 글자가 화면 밖으로 잘리지 않게 가로 위치를 안쪽으로
+// tag가 같은 글자가 아직 떠 있으면 새로 쌓지 않고 그 글자를 갱신(연속 아슬이 겹쳐 읽기 어렵던 문제, SL-064)
+// 화면 밖으로 잘리지 않게 하는 위치 보정은 그릴 때 실제 글자 폭으로(SL-061·062·066)
+function popText(x, y, txt, col, size, big, tag) {
+  const life = big ? 1.0 : 0.8;
+  if (tag) { const o = G.texts.find(t => t.tag === tag && t.life > 0.25); if (o) { Object.assign(o, { x, y, txt, col, life, max: life }); return; } }
+  G.texts.push({ x, y, txt, col, size: size || 16, life, max: life, big: !!big, tag: tag || null });
+}
 
 // ===================== 강화 카드·아이템 정의 =====================
 const CARDS = [
@@ -454,8 +468,13 @@ function popBlock(b, how) {
   else G.flying.push({ x: cx, y: cy, w: R.w, h: R.h, d: b.d, sp: specialOf(b), vx: d.dx * CONFIG.FLY_SPEED, vy: d.dy * CONFIG.FLY_SPEED, trail: [] });
   burst(cx, cy, d.col, 6 + cells * 4, 140 + cells * 30);
   if (cells >= 4) { G.shake = Math.max(G.shake, CONFIG.SHAKE_BIG_POP); G.hitstop = Math.max(G.hitstop, CONFIG.HITSTOP_BIG_POP); }
-  const label = (b.gold ? '황금! ' : '') + (chained ? '연쇄 ' + G.chain + '! ' : '') + (danger ? '아슬! ' : '') + '+' + pts;
-  popText(cx, cy - 8, label, b.gold ? '#ffd84d' : chained ? '#ffd84d' : danger ? '#ffe066' : '#ffffff', (danger || chained || b.gold ? 18 : 15) + (cells - 1) * 2 + Math.min(G.chain, 4));
+  const label = (b.gold ? '황금! ' : '') + (chained ? '연쇄 ' + G.chain + '! ' : '') + '+' + pts;
+  popText(cx, cy - 8, label, b.gold || chained || danger ? '#ffd84d' : '#ffffff', (danger ? 20 : chained || b.gold ? 18 : 15) + (cells - 1) * 2 + Math.min(G.chain, 4));
+  if (danger && !G.debugRun && dangerSeen < CONFIG.DANGER_TIP_UNTIL) { dangerSeen++; try { localStorage.setItem('sslide_danger', String(dangerSeen)); } catch (e) { } if (dangerSeen >= CONFIG.DANGER_TIP_UNTIL) G.dangerTip = Math.min(G.dangerTip, 0.4); } // 다 배웠으면 안내를 바로 닫음(SL-075)
+  if (danger) { // 아슬 보너스: 무엇이 2배인지 바로 보이게 블록 위에 크게(v0.5.2)
+    popText(cx, cy - 46, '아슬 ×' + CONFIG.DANGER_MULT + '!', '#ffcc33', 26, true, 'danger'); // 점수 글자와 간격(SL-063)
+    if (G.parts.length < 300) burst(cx, cy, '#ffcc33', 14, 260); // 파티클이 많으면 생략(SL-070)
+  }
   SFX.pop(G.combo, danger, cells);
   if (chained) SFX.chain(G.chain);
   addFever(CONFIG.FEVER_PER_POP + (chained ? CONFIG.FEVER_PER_CHAIN : 0));
@@ -492,7 +511,7 @@ function settleFever() { if (G.fever <= 0 && G.feverG >= 100 && G.state === 'pla
 function startFever() {
   G.fever = feverDur(); G.feverMax = G.fever; G.feverG = 0; G.fevers++;
   SFX.fever(); G.shake = Math.max(G.shake, 7);
-  popText(CONFIG.W / 2, CONFIG.BOARD_Y + CONFIG.CELL * 3, '피버! 멈춤 · 점수 ×' + CONFIG.FEVER_MULT + ' · 모두 연쇄', '#ffd84d', 18);
+  popText(CONFIG.W / 2, CONFIG.BOARD_Y + CONFIG.CELL * 4.5, '피버! 멈춤 · 점수 ×' + CONFIG.FEVER_MULT + ' · 모두 연쇄', '#ffd84d', 18); // 올 클리어 글자(3칸)와 따로(SL-065)
   for (let k = 0; k < 6; k++) burst(CONFIG.BOARD_X + 20 + k * 60, CONFIG.BOARD_Y, '#ffd84d', 10, 240);
 }
 
@@ -747,6 +766,7 @@ function checkBottom() {
     popText(CONFIG.W / 2, lineY() - 10, '무적: 블록 삭제', '#aaa', 13);
   }
   G.danger = G.rows.length > 0 && rowsToLine(G.rows.length - 1) < CONFIG.DANGER_ROWS;
+  if (G.danger && !G.dangerTipDone && dangerSeen < CONFIG.DANGER_TIP_UNTIL) { G.dangerTipDone = true; G.dangerTip = CONFIG.DANGER_TIP_SEC; G.dangerTipUp = G.time < 8 ? 32 : 0; } // 판마다 처음 한 번만
   return false;
 }
 
@@ -758,6 +778,7 @@ function updatePlay(dt) {
     return;
   }
   G.time += dt;
+  if (G.dangerTip > 0) G.dangerTip = Math.max(0, G.dangerTip - dt);
   const effT = G.time + G.timeOffset;
   const st = Math.floor(effT / CONFIG.STAGE_SEC);
   if (st > G.stage) {
@@ -1048,10 +1069,6 @@ function drawBoardFrame() {
   const lg = ctx.createLinearGradient(BX, 0, BX + BW, 0); lg.addColorStop(0, '#ff3d6e'); lg.addColorStop(0.5, '#ff7a8f'); lg.addColorStop(1, '#ff3d6e');
   ctx.shadowColor = 'rgba(255,60,100,0.9)'; ctx.shadowBlur = G.danger ? 14 : 6;
   ctx.fillStyle = lg; rr(BX - 3, LY - 1, BW + 6, 4, 2); ctx.fill(); ctx.shadowBlur = 0;
-  // 아슬 표시
-  const lb = '아슬 ×' + CONFIG.DANGER_MULT, lbw = tw(lb, 11) + 14;
-  ctx.fillStyle = 'rgba(255,70,100,0.25)'; rr(BX + BW - lbw - 4, zy + 5, lbw, 17, 8.5); ctx.fill();
-  tx(lb, BX + BW - 4 - lbw / 2, zy + 14, { size: 11, col: '#ffc2cc' });
   if (G.fever > 0) { // 피버: 금빛 테두리
     const fp = 0.55 + 0.45 * Math.sin(performance.now() / 80);
     ctx.strokeStyle = 'rgba(255,204,51,' + fp + ')'; ctx.lineWidth = 4; ctx.shadowColor = '#ffb020'; ctx.shadowBlur = 16;
@@ -1099,6 +1116,26 @@ function drawHud() {
   drawIcon('flame', gx - 6, gy + 1, 15 * fc, G.fever > 0 || G.feverG >= 60 ? '#fff3b0' : '#ffb35a');
 }
 // HUD 셋째 줄(판 바로 위): 왼쪽 연쇄 · 가운데 상태(피버·멈춤·멈칫) · 오른쪽 콤보, 방패
+// 점수 2배 구역 표시: 블록에 가려지지 않게 블록 위에 그림(v0.5.3, SL-067)
+function drawZoneLabel() {
+  const C = CONFIG.CELL, BX = CONFIG.BOARD_X, BW = CONFIG.COLS * C, zy = lineY() - C * CONFIG.DANGER_ROWS;
+  const lb = '점수 ×' + CONFIG.DANGER_MULT + ' 구역', lbw = tw(lb, 11) + 14, lx = BX + BW - lbw - 4, ly = zy + 5;
+  // 블록과 겹치면 옅게: 화살표가 가려지지 않게(SL-073)
+  const hit = G.blocks.some(b => { const R = blockRect(b); return R.x < lx + lbw && R.x + R.w > lx && R.y < ly + 17 && R.y + R.h > ly; });
+  ctx.globalAlpha = hit ? 0.35 : 1;
+  ctx.fillStyle = 'rgba(110,20,45,0.82)'; rr(lx, ly, lbw, 17, 8.5); ctx.fill();
+  tx(lb, lx + lbw / 2, ly + 9, { size: 11, col: '#ffd0d8' });
+  ctx.globalAlpha = 1;
+}
+// 위험 구역 첫 진입 안내(위치는 뜰 때 정해 두고 움직이지 않음, SL-076)
+function drawDangerTip() {
+  if (G.dangerTip <= 0 || G.cardPick) return;
+  const C = CONFIG.CELL, a = Math.min(1, G.dangerTip / 0.4, (CONFIG.DANGER_TIP_SEC - G.dangerTip) / 0.2), l = '빨간 구역의 블록을 빼면 점수 ' + CONFIG.DANGER_MULT + '배!';
+  const w = tw(l, 14, true) + 28, y = lineY() - C * CONFIG.DANGER_ROWS - 34 - G.dangerTipUp;
+  ctx.globalAlpha = a; ctx.fillStyle = 'rgba(120,20,50,0.92)'; rr(CONFIG.W / 2 - w / 2, y, w, 28, 14); ctx.fill();
+  ctx.strokeStyle = '#ffcc33'; ctx.lineWidth = 2; ctx.stroke();
+  tx(l, CONFIG.W / 2, y + 14, { size: 14, d: true, col: '#ffd84d' }); ctx.globalAlpha = 1;
+}
 function drawBoardBadges() {
   const y = 80, h = 20;
   let st = null;
@@ -1181,6 +1218,7 @@ function render() {
     if (DBG.on && DBG.hitbox) { if (G.state === 'play') G.debugRun = true; ctx.strokeStyle = free ? '#4dff88' : '#ff4d4d'; ctx.lineWidth = 1; ctx.strokeRect(R.x, R.y, R.w, R.h); }
   }
   ctx.restore();
+  if (G.state === 'play') { drawZoneLabel(); drawDangerTip(); } // 블록 위·파티클과 보상 글자 아래, 판과 함께 흔들림(SL-071·072·074)
 
   if (G.hammer && G.state === 'play') { ctx.strokeStyle = 'rgba(255,204,51,' + (0.6 + 0.4 * Math.sin(performance.now() / 90)) + ')'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]); rr(BX - 6, BY - 5, BW + 12, LY - BY + 9, 16); ctx.stroke(); ctx.setLineDash([]); }
   if (G.state === 'play' && G.kbUsed && G.rows.length) { // 키보드 커서
@@ -1195,10 +1233,13 @@ function render() {
   }
   for (const p of G.parts) { ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.6, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
-  for (const t of G.texts) { // 떠오르는 글자: 처음에 살짝 커졌다가 제자리
-    const age = 0.8 - t.life, pop = age < 0.12 ? 1 + 0.35 * (1 - age / 0.12) : 1;
+  for (const t of G.texts) { // 떠오르는 글자: 처음에 살짝 커졌다가 제자리(big은 더 크게 튀어나옴)
+    const age = (t.max || 0.8) - t.life, pk = t.big ? 0.7 : 0.35, pop = age < 0.12 ? 1 + pk * (1 - age / 0.12) : 1;
     ctx.globalAlpha = clamp(t.life / 0.5, 0, 1);
-    tx(t.txt, t.x, t.y, { size: Math.round(t.size * pop), d: true, col: t.col, stroke: 'rgba(30,10,60,0.85)', lw: 4 });
+    const sz = Math.round(t.size * pop), half = tw(t.txt, sz, true) / 2 + (t.big ? 6 : 4) + 4;  // 실제 글자 폭(외곽선 포함)
+    const x = half * 2 >= CONFIG.W ? CONFIG.W / 2 : clamp(t.x, half, CONFIG.W - half);         // 화면 안으로(SL-061·062)
+    const y = Math.min(t.y, lineY() - 8);                                                         // 아이템 버튼 위로(SL-069)
+    tx(t.txt, x, y, { size: sz, d: true, col: t.col, stroke: t.big ? '#7a2a00' : 'rgba(30,10,60,0.85)', lw: t.big ? 6 : 4 });
   }
   ctx.globalAlpha = 1;
   ctx.restore();
@@ -1312,18 +1353,20 @@ function renderHelp() {
     ['금빛이면 이어서!', '방금 길이 열린 블록을 바로 빼면 연쇄 최대 ×3', 1],
     ['게이지가 차면 피버', '6초 동안 판이 멈추고 점수 ×2', 2],
     ['특수 블록', '폭탄은 주변까지 · 얼음은 잠시 멈춤 · 황금은 ×5', 3],
-    ['빨간 선에 닿으면 끝', '막힌 블록을 누르면 멈칫! 위기엔 아이템', 4]
+    ['빨간 구역은 점수 ×2', '빨간 구역의 블록을 빼면 아슬! 점수 2배', 4],
+    ['빨간 선에 닿으면 끝', '막힌 블록을 누르면 멈칫! 위기엔 아이템', 5]
   ];
   rows.forEach(([h, d, k]) => {
-    const y = 138 + k * 74, ix = 62, iy = y + 26;
-    ctx.fillStyle = 'rgba(0,0,0,0.22)'; rr(32, y, 296, 64, 14); ctx.fill();
+    const y = 136 + k * 62, ix = 62, iy = y + 27; // 6줄이 닫기 버튼(520) 위에 들어가게 간격 74→62
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; rr(32, y, 296, 56, 14); ctx.fill();
     if (k === 0) { drawBlock(ix - 8, iy, 'R', 30, 30, 1, null); ctx.fillStyle = 'rgba(255,255,255,0.4)'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(ix + 14 + i * 7, iy, 2, 0, Math.PI * 2); ctx.fill(); } }
     if (k === 1) { drawBlock(ix, iy, 'U', 32, 32, 1, null); ctx.strokeStyle = '#ffd640'; ctx.lineWidth = 3; ctx.shadowColor = '#ffcc33'; ctx.shadowBlur = 8; rr(ix - 18, iy - 18, 36, 36, 11); ctx.stroke(); ctx.shadowBlur = 0; }
     if (k === 2) { ctx.fillStyle = '#ff7a2b'; ctx.beginPath(); ctx.arc(ix, iy, 17, 0, Math.PI * 2); ctx.fill(); drawIcon('flame', ix, iy + 1, 22, '#fff3b0'); }
     if (k === 3) { drawBlock(ix - 12, iy + 4, 'L', 22, 22, 1, { bomb: true }); drawBlock(ix + 4, iy - 8, 'D', 22, 22, 1, { ice: true }); drawBlock(ix + 14, iy + 8, 'R', 22, 22, 1, { gold: true }); }
-    if (k === 4) { ctx.fillStyle = '#ff4d6a'; rr(ix - 18, iy + 6, 36, 4, 2); ctx.fill(); drawBlock(ix, iy - 8, 'D', 26, 26, 1, null); }
-    tx(h, 96, y + 22, { size: 16, d: true, align: 'left' });
-    tx(d, 96, y + 44, { size: 11, col: UI.sub, align: 'left', w: '600' });
+    if (k === 4) { const zg = ctx.createLinearGradient(0, iy - 18, 0, iy + 18); zg.addColorStop(0, 'rgba(255,60,90,0.05)'); zg.addColorStop(1, 'rgba(255,60,90,0.55)'); ctx.fillStyle = zg; rr(ix - 20, iy - 18, 40, 36, 8); ctx.fill(); drawBlock(ix, iy + 2, 'L', 24, 24, 1, null); tx('×2', ix + 12, iy - 13, { size: 11, d: true, col: '#ffd84d' }); }
+    if (k === 5) { ctx.fillStyle = '#ff4d6a'; rr(ix - 18, iy + 6, 36, 4, 2); ctx.fill(); drawBlock(ix, iy - 8, 'D', 26, 26, 1, null); }
+    tx(h, 96, y + 19, { size: 16, d: true, align: 'left' });
+    tx(d, 96, y + 39, { size: 11, col: UI.sub, align: 'left', w: '600' });
   });
   button(HELP_CLOSE, '알겠어요', 'green', null, { size: 19 });
 }
